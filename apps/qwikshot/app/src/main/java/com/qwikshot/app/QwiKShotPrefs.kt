@@ -106,6 +106,11 @@ class QwiKShotPrefs(context: Context) {
             }
         }
 
+    /** QwiKSnap: let the camera fire the flash when it is dark. Off by default, like most camera apps. */
+    var snapFlashAuto: Boolean
+        get() = raw.getBoolean(KEY_SNAP_FLASH_AUTO, false)
+        set(value) = raw.edit { putBoolean(KEY_SNAP_FLASH_AUTO, value) }
+
     companion object {
         const val FILE_NAME = "qwikshot_prefs"
 
@@ -122,6 +127,7 @@ class QwiKShotPrefs(context: Context) {
         const val KEY_ROUTINE_TOKEN = "claude_routine_token"
         const val KEY_LAST_RUN_URL = "claude_last_run_url"
         const val KEY_LAST_RUN_AT = "claude_last_run_at"
+        const val KEY_SNAP_FLASH_AUTO = "snap_flash_auto"
 
         const val SIDE_LEFT = 0
         const val SIDE_RIGHT = 1

@@ -37,6 +37,7 @@ import kotlin.math.roundToInt
  * Control dashboard: permission status, master toggle, and live bubble settings.
  * In QwiKScan it also shows Step 3, where the Google Drive scan folder is chosen,
  * and Step 4, which sets up the "Name files with Claude" home-screen button.
+ * In QwiKSnap, Step 3 is the camera permission and the flash setting.
  *
  * Every control writes straight to [QwiKShotPrefs]; the accessibility service
  * listens to the same preferences and updates the bubble as the sliders move.
@@ -76,6 +77,20 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
     /** QwiKScan Step 4: true while the routine URL/token fields are open for changes. */
     private var editingClaude = false
 
+    /** QwiKSnap Step 3: asks for the camera (and storage on Android 9). */
+    private val cameraPermission =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+            // Denied with no rationale means "don't ask again": the system will not
+            // show the dialog any more, so the button switches to App info.
+            cameraBlocked = results.any { (permission, granted) ->
+                !granted && !shouldShowRequestPermissionRationale(permission)
+            }
+            refreshStatus()
+        }
+
+    /** QwiKSnap Step 3: the permission dialog no longer appears; only App info can fix it. */
+    private var cameraBlocked = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // The dashboard is always dark, so force light system-bar icons regardless
         // of the phone's own light/dark setting.
@@ -91,6 +106,7 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         applySystemBarInsets()
         setupPermissionCards()
         setupDriveCard()
+        setupCameraCard()
         setupClaudeCard()
         setupMasterToggle()
         setupSliders()
@@ -202,7 +218,7 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
     private fun setupDriveCard() {
         binding.driveCard.isVisible = BuildConfig.DRIVE_SCAN_MODE
         // The hide delay only matters for screenshots.
-        binding.delayGroup.isVisible = !BuildConfig.DRIVE_SCAN_MODE
+        binding.delayGroup.isVisible = !BuildConfig.DRIVE_SCAN_MODE && !BuildConfig.CAMERA_MODE
         if (!BuildConfig.DRIVE_SCAN_MODE) return
 
         binding.driveButton.setOnClickListener {
@@ -255,6 +271,55 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
                 binding.driveAskButton.isVisible = false
             }
         }
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Step 3 (QwiKSnap): camera
+    // ---------------------------------------------------------------------------------------------
+
+    private fun setupCameraCard() {
+        val card = binding.cameraCard
+        card.root.isVisible = BuildConfig.CAMERA_MODE
+        if (!BuildConfig.CAMERA_MODE) return
+
+        card.cameraButton.setOnClickListener {
+            if (cameraBlocked) {
+                openAppInfo()
+            } else {
+                cameraPermission.launch(SnapPhotos.requiredPermissions)
+            }
+        }
+        card.cameraFlashSwitch.setOnCheckedChangeListener { _, isChecked ->
+            if (!syncingUi) prefs.snapFlashAuto = isChecked
+        }
+    }
+
+    private fun refreshCameraCard() {
+        if (!BuildConfig.CAMERA_MODE) return
+        val card = binding.cameraCard
+        val granted = SnapPhotos.hasPermissions(this)
+        if (granted) cameraBlocked = false
+        when {
+            granted -> {
+                setPill(card.cameraStatus, PillState.OK, R.string.status_granted)
+                card.cameraBody.text =
+                    getString(R.string.camera_body_ready, SnapPhotos.fileName(System.currentTimeMillis()))
+            }
+            cameraBlocked -> {
+                setPill(card.cameraStatus, PillState.MISSING, R.string.status_missing)
+                card.cameraBody.setText(R.string.camera_body_blocked)
+                card.cameraButton.setText(R.string.app_info_button)
+            }
+            else -> {
+                setPill(card.cameraStatus, PillState.MISSING, R.string.status_missing)
+                card.cameraBody.setText(R.string.camera_body_missing)
+                card.cameraButton.setText(R.string.camera_button_allow)
+            }
+        }
+        card.cameraButton.isVisible = !granted
+        syncingUi = true
+        card.cameraFlashSwitch.isChecked = prefs.snapFlashAuto
+        syncingUi = false
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -407,8 +472,9 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         binding.restrictedHint.isVisible = showRestrictedHelp
         binding.appInfoButton.isVisible = showRestrictedHelp
 
-        // Steps 3 and 4 (QwiKScan)
+        // Steps 3 and 4 (QwiKScan), Step 3 (QwiKSnap)
         refreshDriveCard()
+        refreshCameraCard()
         refreshClaudeCard()
 
         // Master toggle

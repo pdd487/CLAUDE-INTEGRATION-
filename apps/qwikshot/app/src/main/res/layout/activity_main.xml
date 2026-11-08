@@ -307,6 +307,16 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
+        <!-- Step 3: camera (QwiKSnap only; hidden in the other apps) -->
+        <include
+            android:id="@+id/cameraCard"
+            layout="@layout/card_camera"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/card_spacing"
+            android:visibility="gone"
+            tools:visibility="visible" />
+
         <!-- Step 4: name files with Claude (QwiKScan only; hidden in QwiKShot) -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/claudeCard"

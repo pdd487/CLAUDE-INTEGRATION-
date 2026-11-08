@@ -1,11 +1,12 @@
-# QwiKShot & QwiKScan
+# QwiKShot, QwiKScan & QwiKSnap
 
-Two floating-bubble apps for Android 9–15, built from one codebase:
+Three floating-bubble apps for Android 9–15, built from one codebase:
 
 | App | Package | Tap the bubble to… | Bubble |
 | --- | --- | --- | --- |
 | **QwiKShot** | `com.qwikshot.app` | take a screenshot (same as **Volume Down + Power**) | slate, camera reticle |
 | **QwiKScan** | `com.qwikscan.app` | open **Google Drive's document scanner** | blue, document + amber scan line |
+| **QwiKSnap** | `com.qwiksnap.app` | **take a photo** with the back camera | red, camera + yellow flash dot |
 
 They install side by side, each with its own bubble, settings and
 accessibility switch. Everything else is identical: drag to move, snap to the
@@ -15,9 +16,9 @@ nearest edge, idle fade, drag onto ✕ to hide, long-press for the dashboard.
 
 1. Copy the APK to the phone and open it. Allow "Install unknown apps" for
    whatever app you opened it from.
-2. Open the app (**QwiKShot** or **QwiKScan**).
+2. Open the app (**QwiKShot**, **QwiKScan** or **QwiKSnap**).
 3. **Step 2 – Accessibility service** → *Open Accessibility settings* → turn on
-   **QwiKShot bubble** / **QwiKScan bubble**.
+   **QwiKShot bubble** / **QwiKScan bubble** / **QwiKSnap bubble**.
    - **Android 13+ and the switch is greyed out ("Restricted setting")?**
      That is Android protecting sideloaded apps. Tap *Open App info*, tap the
      **⋮** menu in the top corner → **Allow restricted settings**, then go back
@@ -27,6 +28,35 @@ nearest edge, idle fade, drag onto ✕ to hide, long-press for the dashboard.
 5. **QwiKScan only – Step 3, Google Drive:** tap **Choose a Drive folder** and
    pick the folder (for example `J&M_Temp`). Every scan then saves straight
    into it. Skip this and Drive asks where to save after each scan.
+6. **QwiKSnap only – Step 3, Camera:** tap **Allow camera**. (If you skip it,
+   the first bubble tap asks instead.) **Flash when it is dark** is off by
+   default; turn it on to let the camera fire the flash in dim spots.
+
+## Take a photo with QwiKSnap
+
+Tap the red bubble over any app. QwiKSnap opens its own camera screen,
+focuses on the middle of the frame, takes the photo with the back camera,
+shows it for about a second, and goes back to the app you were in. About
+1–2 seconds from tap to photo.
+
+- **Where photos go:** the phone's gallery, album **QwiKSnap**
+  (`DCIM/QwiKSnap`), already named the way the Name-files routine names
+  photos: `11.08_Photo_181530.jpg` (month.day, then the time to the second).
+- **Tap the thumbnail** while it shows to open the photo in your gallery app.
+  **✕** or Back cancels before the shot.
+- **Sound:** the shutter click plays unless the phone is on silent or vibrate
+  (in countries that require the sound, Android plays it anyway).
+- **Lock screen:** the bubble works there too, like the phone's own camera
+  shortcut. While locked, the thumbnail does not open the gallery.
+- **Hold it sideways** for a landscape photo; the picture comes out the way
+  you held the phone, even with auto-rotate off.
+- **Getting photos into Google Drive:** QwiKSnap saves on the phone only. To
+  back them up, open Google Photos → *Library* → **QwiKSnap** → turn on
+  *Backup*.
+
+Why its own camera screen and not your camera app: Android doesn't let one
+app press another app's shutter button. Opening the camera app would still
+leave you to tap the shutter yourself.
 
 ## Name files with Claude (QwiKScan, Step 4)
 
@@ -39,7 +69,7 @@ Files that already have real names are never touched.
 
 - **What Claude reads:** Drive's own text recognition and image labels for
   photos and screenshots, and the text of PDFs and Docs. Photos with no text
-  get the uniform fallback `MM.DD_Photo_HHMM`.
+  get the uniform fallback `MM.DD_Photo_HHMMSS`.
 - **J&M machines:** a Center number visible in the picture goes first,
   `11.06_00255_Spindle_Alarm_1013.jpg`. It is never guessed from a model name.
 - **Privacy:** account numbers, amounts, addresses, phone numbers, emails and
@@ -80,7 +110,7 @@ your Claude subscription like any Claude Code session. Routines accept up to
 
 | Gesture | What it does |
 | --- | --- |
-| **Tap** | QwiKShot: screenshot (the bubble hides itself first so it's never in the picture). QwiKScan: opens Drive's scanner. |
+| **Tap** | QwiKShot: screenshot (the bubble hides itself first so it's never in the picture). QwiKScan: opens Drive's scanner. QwiKSnap: takes a photo. |
 | **Drag** | Moves it. Let go and it snaps to the nearest side, 8 dp from the edge. |
 | **Drag onto ✕** | A target appears at the bottom while dragging. Drop the bubble on it to hide it. Turn it back on from the app. |
 | **Long-press** (0.6 s) | Opens the app's dashboard. |
@@ -89,7 +119,8 @@ After 3 seconds untouched the bubble fades to the idle opacity; any touch
 brings it back. Dashboard sliders change the bubble live: **size** 40–72 dp,
 **idle opacity** 20–100 %, and in QwiKShot the **hide delay before screenshot**
 50–300 ms (raise it if the bubble ever shows up in a screenshot). QwiKScan
-docks a little lower by default so both bubbles can share an edge.
+docks a little lower by default, and QwiKSnap lower still, so all three
+bubbles can share an edge.
 
 ## Build
 
@@ -98,17 +129,20 @@ Needs JDK 17+ and the Android SDK (platform 35). Android Studio provides both.
 ```bash
 cd apps/qwikshot
 echo "sdk.dir=$HOME/Android/Sdk" > local.properties   # or export ANDROID_HOME
-./gradlew assembleRelease     # both apps, R8-shrunk (~2 MB each)
+./gradlew assembleRelease     # all three apps, R8-shrunk (2–3 MB each)
 ./gradlew assembleShotRelease # QwiKShot only
 ./gradlew assembleScanRelease # QwiKScan only
+./gradlew assembleSnapRelease # QwiKSnap only
 ```
 
 | Output | Path |
 | --- | --- |
 | QwiKShot | `app/build/outputs/apk/shot/release/app-shot-release.apk` |
 | QwiKScan | `app/build/outputs/apk/scan/release/app-scan-release.apk` |
+| QwiKSnap | `app/build/outputs/apk/snap/release/app-snap-release.apk` |
 
-Use `assembleDebug` (or `assembleShotDebug` / `assembleScanDebug`) for debug builds.
+Use `assembleDebug` (or `assembleShotDebug` / `assembleScanDebug` /
+`assembleSnapDebug`) for debug builds.
 
 ### Release signing
 
@@ -121,13 +155,14 @@ another machine, uninstall the app first.
 
 ## How it works
 
-Both apps are the same `QwiKShotAccessibilityService`. It draws the bubble as
+All three apps are the same `QwiKShotAccessibilityService`. It draws the bubble as
 a `TYPE_ACCESSIBILITY_OVERLAY` window, which floats over every app with no extra
 permission, no foreground service and no notification. The service config
 subscribes to only the rarest event type and cannot read window content
 (`canRetrieveWindowContent="false"`), so nothing runs between touches. The
-`shot`/`scan` product flavor (`BuildConfig.DRIVE_SCAN_MODE`) decides what a tap
-does; flavor resources in `src/scan/res` swap the name, colors and icons.
+`shot`/`scan`/`snap` product flavor (`BuildConfig.DRIVE_SCAN_MODE`,
+`BuildConfig.CAMERA_MODE`) decides what a tap does; flavor resources in
+`src/scan/res` and `src/snap/res` swap the name, colors and icons.
 
 **QwiKShot tap**
 
@@ -150,6 +185,27 @@ Drive missing        ─▶ toast; dashboard offers "Get Google Drive"
 
 Accessibility services are exempt from Android's background activity-start
 limits, so the scanner opens on top of whatever app is showing.
+
+**QwiKSnap tap** (`src/snap/…/CaptureActivity.kt`, CameraX 1.4.2)
+
+```
+CaptureActivity (own task, not in Recents) ─▶ bubble hides
+  └─ back camera bound: Preview + ImageCapture ─▶ preview STREAMING
+       └─ 300 ms for exposure ─▶ focus + meter on the centre (up to 1.5 s)
+            └─ takePicture ─▶ onCaptureStarted: white flash, shutter sound, haptic
+                 └─ saved to MediaStore DCIM/QwiKSnap/MM.DD_Photo_HHMMSS.jpg
+                      └─ thumbnail 1.2 s ─▶ finishAndRemoveTask ─▶ previous app, bubble back
+```
+
+CameraX is only a dependency of the `snap` flavor (`snapImplementation`), so
+QwiKShot and QwiKScan don't carry it. The service starts the activity by class
+name, which lets the other flavors compile without it. The activity tells the
+service when it shows and closes (`setCaptureScreenShowing`) so the bubble
+isn't drawn over the camera. It handles rotation itself (`configChanges`) so
+turning the phone mid-shot doesn't restart the camera, and an
+`OrientationEventListener` sets the photo's rotation from how the phone is held.
+Android 9 needs `WRITE_EXTERNAL_STORAGE` to add to the gallery; Android 10+
+saves through MediaStore with no storage permission.
 
 ## Google Drive integration
 
@@ -200,23 +256,31 @@ What the bytecode shows (read with `dexdump`; Drive classes are in
 - QwiKScan depends on Drive's exported components above. If a future Drive
   removes them, the bubble falls back to opening Drive's home screen and says so.
 - Bubbles float over the lock screen too, like any accessibility overlay.
+- QwiKSnap always uses the back camera with auto focus and exposure. No zoom,
+  front camera or video. If another app is using the camera (a video call),
+  it says so and closes.
 
 ## Layout
 
 ```
 app/src/
-├── main/                                  shared by both apps
+├── main/                                  shared by all three apps
 │   ├── AndroidManifest.xml
 │   ├── java/com/qwikshot/app/
 │   │   ├── QwiKShotAccessibilityService.kt   overlay, touch physics, tap actions
 │   │   ├── DriveScan.kt                      Google Drive scanner launch + folder picker
 │   │   ├── ClaudeRoutine.kt                  starts the "Name my files" Claude routine
 │   │   ├── NameFilesActivity.kt              home-screen "Name files" button (no UI)
+│   │   ├── SnapPhotos.kt                     QwiKSnap permissions + photo names
 │   │   ├── MainActivity.kt                   dashboard
 │   │   └── QwiKShotPrefs.kt                  shared settings + ranges
 │   └── res/                              QwiKShot look (slate/teal)
-└── scan/                                  QwiKScan overrides
-    ├── AndroidManifest.xml                Drive <queries>, internet, Name files activity
-    └── res/                               name, blue/amber colors, scan glyph, icons, shortcuts
+├── scan/                                  QwiKScan overrides
+│   ├── AndroidManifest.xml                Drive <queries>, internet, Name files activity
+│   └── res/                               name, blue/amber colors, scan glyph, icons, shortcuts
+└── snap/                                  QwiKSnap additions
+    ├── AndroidManifest.xml                camera permission, CaptureActivity
+    ├── java/com/qwikshot/app/CaptureActivity.kt   one-tap camera screen
+    └── res/                               name, red/yellow colors, camera glyph, icons, capture layout
 routines/name-my-files.md                  the Claude routine's prompt (source copy)
 ```

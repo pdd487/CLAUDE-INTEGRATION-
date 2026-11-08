@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Shared by both apps. QwiKShot uses these as-is; QwiKScan overrides the
-     app-specific ones in src/scan/res/values/strings.xml. -->
+<!-- Shared by all three apps. QwiKShot uses these as-is; QwiKScan and QwiKSnap
+     override the app-specific ones in src/scan and src/snap res/values/strings.xml. -->
 <resources>
     <string name="app_name">QwiKShot</string>
     <string name="app_tagline">One-tap screenshots from a floating bubble.</string>
@@ -41,6 +41,17 @@
     <string name="drive_button_choose">Choose a Drive folder</string>
     <string name="drive_button_change">Change folder</string>
     <string name="drive_button_ask">Ask each time instead</string>
+
+    <!-- Step 3 (QwiKSnap only): camera -->
+    <string name="camera_title">Camera</string>
+    <string name="camera_body_missing">Needed to take the photo. Photos stay on your phone, in the QwiKSnap album.</string>
+    <!-- %1$s is an example file name, e.g. 11.08_Photo_181530.jpg -->
+    <string name="camera_body_ready">Tap the bubble over any app. It focuses on the middle, takes the photo and goes back to what you were doing. Photos save in the QwiKSnap album, named like %1$s.</string>
+    <string name="camera_body_blocked">Camera access is turned off for this app. Open App info, then Permissions, and allow the camera.</string>
+    <string name="camera_button_allow">Allow camera</string>
+    <string name="camera_flash_label">Flash when it is dark</string>
+    <string name="camera_flash_help">Off: the flash never fires. On: it fires only when the camera needs it.</string>
+    <string name="toast_camera_failed">Could not open the camera.</string>
 
     <!-- Step 4 (QwiKScan only): name files with Claude -->
     <string name="step_four">4</string>

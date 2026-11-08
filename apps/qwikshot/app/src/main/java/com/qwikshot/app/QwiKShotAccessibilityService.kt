@@ -3,6 +3,7 @@ package com.qwikshot.app
 import android.accessibilityservice.AccessibilityService
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -109,6 +110,7 @@ class QwiKShotAccessibilityService : AccessibilityService(),
         prefs = QwiKShotPrefs(this)
         prefs.raw.registerOnSharedPreferenceChangeListener(this)
         connected = true
+        captureScreenListener = ::onCaptureScreenShowing
         setRunning(true)
         if (prefs.bubbleEnabled) showBubble()
     }
@@ -144,6 +146,7 @@ class QwiKShotAccessibilityService : AccessibilityService(),
     private fun tearDown() {
         if (!connected) return
         connected = false
+        captureScreenListener = null
         prefs.raw.unregisterOnSharedPreferenceChangeListener(this)
         removeBubble()
         mainHandler.removeCallbacksAndMessages(null)
@@ -354,9 +357,61 @@ class QwiKShotAccessibilityService : AccessibilityService(),
     // Tap action
     // ---------------------------------------------------------------------------------------------
 
-    /** QwiKShot takes a screenshot; QwiKScan opens Google Drive's document scanner. */
+    /**
+     * QwiKShot takes a screenshot, QwiKScan opens Google Drive's document scanner,
+     * QwiKSnap takes a photo.
+     */
     private fun onBubbleTapped() {
-        if (BuildConfig.DRIVE_SCAN_MODE) openDriveScanner() else captureScreenshot()
+        when {
+            BuildConfig.CAMERA_MODE -> openCaptureScreen()
+            BuildConfig.DRIVE_SCAN_MODE -> openDriveScanner()
+            else -> captureScreenshot()
+        }
+    }
+
+    /**
+     * QwiKSnap: opens CaptureActivity, which focuses, shoots and closes by itself.
+     * It lives in src/snap, so it is started by name; the other apps never reach
+     * this. The activity hides the bubble while it is on screen through
+     * [setCaptureScreenShowing].
+     */
+    private fun openCaptureScreen() {
+        val root = bubble?.root ?: return
+        if (isCapturing) return
+        val intent = Intent()
+            .setClassName(this, CAPTURE_ACTIVITY)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+        try {
+            // Accessibility services are exempt from background activity-start
+            // limits, so the camera opens on top of whatever app is showing.
+            startActivity(intent)
+        } catch (e: ActivityNotFoundException) {
+            Log.w(TAG, "Capture screen missing", e)
+            pulseHaptic(root, success = false)
+            toast(R.string.toast_camera_failed)
+            scheduleIdleFade()
+        }
+    }
+
+    /** QwiKSnap: bubble out of the way while the capture screen shows, back when it closes. */
+    private fun onCaptureScreenShowing(showing: Boolean) {
+        val binding = bubble ?: return
+        if (!bubbleAttached) return
+        if (showing) {
+            isCapturing = true
+            mainHandler.removeCallbacks(idleFadeRunnable)
+            snapAnimator?.cancel()
+            parkCloseTarget()
+            binding.root.animate().cancel()
+            binding.root.visibility = View.INVISIBLE
+            setBubbleTouchable(false)
+        } else if (isCapturing) {
+            isCapturing = false
+            binding.root.alpha = 1f
+            binding.root.visibility = View.VISIBLE
+            setBubbleTouchable(true)
+            scheduleIdleFade()
+        }
     }
 
     private fun openDriveScanner() {
@@ -872,7 +927,14 @@ class QwiKShotAccessibilityService : AccessibilityService(),
     }
 
     companion object {
-        private val TAG = if (BuildConfig.DRIVE_SCAN_MODE) "QwiKScan" else "QwiKShot"
+        private val TAG = when {
+            BuildConfig.CAMERA_MODE -> "QwiKSnap"
+            BuildConfig.DRIVE_SCAN_MODE -> "QwiKScan"
+            else -> "QwiKShot"
+        }
+
+        /** QwiKSnap's capture screen (src/snap). Named, not referenced, so the other apps compile without it. */
+        private const val CAPTURE_ACTIVITY = "com.qwikshot.app.CaptureActivity"
 
         private const val TAP_TIMEOUT_MS = 250L
         private const val LONG_PRESS_TIMEOUT_MS = 600L
@@ -917,6 +979,18 @@ class QwiKShotAccessibilityService : AccessibilityService(),
         private fun setRunning(running: Boolean) {
             isRunning = running
             runningListeners.forEach { it(running) }
+        }
+
+        /** Set while the service is connected; called on the main thread. */
+        private var captureScreenListener: ((Boolean) -> Unit)? = null
+
+        /**
+         * QwiKSnap: CaptureActivity calls this from onStart/onStop so the bubble
+         * hides while the camera screen is up and comes back when it closes. Main
+         * thread only. Does nothing when the service is not running.
+         */
+        fun setCaptureScreenShowing(showing: Boolean) {
+            captureScreenListener?.invoke(showing)
         }
 
         /** Whether the user has switched the service on in Settings > Accessibility. */

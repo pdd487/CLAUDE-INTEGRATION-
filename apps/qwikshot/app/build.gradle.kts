@@ -25,9 +25,9 @@ android {
         targetSdk = 35
     }
 
-    // One codebase, two installable apps. Both share the floating-bubble engine;
+    // One codebase, three installable apps. All share the floating-bubble engine;
     // the flavor decides what a tap does. Flavor resources in src/<flavor>/res
-    // override names, colors, and icons so the two bubbles look different on screen.
+    // override names, colors, and icons so the bubbles look different on screen.
     flavorDimensions += "bubble"
     productFlavors {
         create("shot") {
@@ -37,6 +37,7 @@ android {
             versionName = "1.0.1"
             // Tap = hide bubble, fire the system screenshot, bring bubble back.
             buildConfigField("boolean", "DRIVE_SCAN_MODE", "false")
+            buildConfigField("boolean", "CAMERA_MODE", "false")
             buildConfigField("float", "DEFAULT_Y_FRACTION", "0.35f")
         }
         create("scan") {
@@ -46,8 +47,20 @@ android {
             versionName = "1.1.0"
             // Tap = open Google Drive's document scanner.
             buildConfigField("boolean", "DRIVE_SCAN_MODE", "true")
+            buildConfigField("boolean", "CAMERA_MODE", "false")
             // Docks lower than QwiKShot so both bubbles can sit on the same edge.
             buildConfigField("float", "DEFAULT_Y_FRACTION", "0.55f")
+        }
+        create("snap") {
+            dimension = "bubble"
+            applicationId = "com.qwiksnap.app"
+            versionCode = 1
+            versionName = "1.0.0"
+            // Tap = take a photo with the back camera (CaptureActivity, src/snap).
+            buildConfigField("boolean", "DRIVE_SCAN_MODE", "false")
+            buildConfigField("boolean", "CAMERA_MODE", "true")
+            // Lowest of the three, so all bubbles can share one edge.
+            buildConfigField("float", "DEFAULT_Y_FRACTION", "0.75f")
         }
     }
 
@@ -100,4 +113,12 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.activity:activity-ktx:1.9.3")
     implementation("com.google.android.material:material:1.12.0")
+
+    // QwiKSnap only: CameraX for the one-tap capture screen. The other apps don't
+    // ship it, so they stay small.
+    val cameraxVersion = "1.4.2"
+    "snapImplementation"("androidx.camera:camera-core:$cameraxVersion")
+    "snapImplementation"("androidx.camera:camera-camera2:$cameraxVersion")
+    "snapImplementation"("androidx.camera:camera-lifecycle:$cameraxVersion")
+    "snapImplementation"("androidx.camera:camera-view:$cameraxVersion")
 }
