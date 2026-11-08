@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- QwiKSnap palette: red bubble with a yellow flash dot, so it is easy to tell
+     apart from the slate QwiKShot and blue QwiKScan bubbles on the same screen. -->
+<resources>
+    <color name="qs_primary">#FCA5A5</color>
+    <color name="qs_on_primary">#450A0A</color>
+    <color name="qs_primary_container">#7F1D1D</color>
+    <color name="qs_on_primary_container">#FEE2E2</color>
+    <color name="qs_secondary_container">#3B1D24</color>
+    <color name="qs_on_secondary_container">#FEE2E2</color>
+
+    <color name="qs_bubble_fill_start">#DC2626</color>
+    <color name="qs_bubble_fill_end">#7F1D1D</color>
+    <color name="qs_bubble_accent">#FCD34D</color>
+
+    <color name="ic_launcher_background">#0F172A</color>
+
+    <!-- Capture screen -->
+    <color name="snap_scrim">#99000000</color>
+    <color name="snap_flash">#FFFFFFFF</color>
+</resources>

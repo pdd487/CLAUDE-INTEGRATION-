@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- QwiKSnap wording. Everything not listed here comes from src/main. -->
+<resources>
+    <string name="app_name">QwiKSnap</string>
+    <string name="app_tagline">One tap to take a photo, from any screen.</string>
+
+    <string name="accessibility_service_label">QwiKSnap bubble</string>
+    <string name="accessibility_service_description">Shows the QwiKSnap floating bubble on top of other apps. Tap the bubble to take a photo with the back camera, from any screen.\n\nQwiKSnap uses this access only to draw the bubble and open its camera for you. It does not read what is on your screen, see what you type, or collect any data. Photos stay on your phone, in the QwiKSnap album.</string>
+
+    <string name="bubble_content_description">Take a photo</string>
+
+    <string name="master_summary_on">Showing. Tap it over any app to take a photo.</string>
+
+    <string name="howto_tap">Takes a photo with the back camera: it focuses on the middle, shoots, shows the picture for a second, then goes back to what you were doing.</string>
+
+    <!-- Capture screen -->
+    <string name="capture_focusing">Focusing…</string>
+    <!-- %1$s is the file name, e.g. 11.08_Photo_181530.jpg -->
+    <string name="capture_saved">Saved: %1$s</string>
+    <string name="capture_thumbnail_description">Open the photo you just took</string>
+    <string name="capture_cancel">Cancel</string>
+    <string name="capture_permission_denied">QwiKSnap needs the camera. Open QwiKSnap and tap Allow camera.</string>
+    <string name="capture_no_camera">This phone has no camera QwiKSnap can use.</string>
+    <string name="capture_camera_busy">The camera is busy in another app. Close it and try again.</string>
+    <string name="capture_camera_disabled">The camera is turned off on this phone (privacy switch or work policy).</string>
+    <string name="capture_start_failed">The camera did not start. Try again.</string>
+    <string name="capture_failed">The photo could not be saved. Try again.</string>
+</resources>

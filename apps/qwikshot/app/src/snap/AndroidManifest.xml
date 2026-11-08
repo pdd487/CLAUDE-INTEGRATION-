@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- QwiKSnap additions, merged over src/main/AndroidManifest.xml. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- The capture screen takes the photo itself. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Android 9 only: adding a photo to the shared gallery needs storage access.
+         Android 10+ saves through MediaStore with no permission. -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+
+    <!-- Any camera will do; the capture screen says so if there is none. -->
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.camera.autofocus"
+        android:required="false" />
+
+    <application>
+        <!-- One-tap capture screen, started by the bubble. Its own empty-affinity
+             task, kept out of Recents, so closing it returns to the app that was
+             on screen. Handles rotation itself so a turn mid-shot does not
+             restart the camera. Shows over the lock screen like the phone's
+             own camera. -->
+        <activity
+            android:name="com.qwikshot.app.CaptureActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.QwiKSnap.Capture" />
+    </application>
+
+</manifest>
