@@ -15,18 +15,19 @@ permission, no libraries.
 
 ## Use
 
-There's one floating button. Its center is the tap spot.
+On screen you get a yellow **⊕ target** and a small bar: **[ ▶ START ] [ ✕ ]**.
 
 | Do this | It does |
 | --- | --- |
-| Drag the button | Puts it on the spot you want tapped |
-| Tap **▶** (blue) | Button jumps to the side of the screen, turns red **■**, and taps where it was |
-| Tap **■** (red) | Stops, and the button jumps back onto the spot |
-| Hold the button 1 second | Turns TapClicker fully off (turn back on in Accessibility settings) |
+| Drag the **⊕ target** | Picks the spot to tap (it stays visible while clicking) |
+| Press **▶ START** | Starts tapping. Turns into **■ STOP** |
+| Press **■ STOP** | Stops |
+| Press **✕** | Closes TapClicker completely. Turn it back on from the app |
+| Drag the bar | Moves it out of the way |
 
-Speed: set "time between taps" in the app. Default 10 ms ≈ 100 taps/sec, minimum 2 ms.
-If a game misses taps, go slower (20–50 ms): many games only count about one tap per
-screen frame, so going faster than ~60/sec does nothing except make the phone work harder.
+Speed: pick 5, 10, 25, 50, 100 or 200 taps per second in the app (default 50). If a game
+misses taps, pick slower: many games only count about one tap per screen frame, so going
+faster than ~60/sec does nothing except make the phone work harder.
 
 It stops by itself when the screen turns off.
 
@@ -35,7 +36,7 @@ screen. On iPhone use the built-in Switch Control "recipe" instead.
 
 ## Why it's light
 
-- One small on-screen button and nothing else (no target ring or extra windows).
+- Two tiny on-screen windows (the target and the bar) and nothing else.
 - Subscribes to zero accessibility events and can't read the screen, so it sleeps unless you
   touch its button.
 - Taps are sent in batches of 10–20 per system call, so the app wakes up a few times a second,
