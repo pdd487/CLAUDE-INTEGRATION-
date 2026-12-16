@@ -20,7 +20,7 @@ rm -rf "$OUT" && mkdir -p "$OUT/classes" "$OUT/dex"
 # 1. resources + manifest
 "$BT/aapt2" compile --dir res -o "$OUT/res.zip"
 "$BT/aapt2" link -I "$JAR" --manifest AndroidManifest.xml -o "$OUT/base.apk" \
-    --min-sdk-version 24 --target-sdk-version 35 --version-code 3 --version-name 1.2 \
+    --min-sdk-version 24 --target-sdk-version 35 --version-code 4 --version-name 1.3 \
     "$OUT/res.zip"
 
 # 2. Java -> .class -> classes.dex

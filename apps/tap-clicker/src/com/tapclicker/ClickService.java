@@ -56,23 +56,47 @@ public class ClickService extends AccessibilityService {
 
     private boolean running;
     private GestureDescription batch;
+    private long batchMs;                 // how long one batch of taps takes
 
-    private final GestureResultCallback onBatchDone = new GestureResultCallback() {
+    /*
+     * The tap loop. It must never silently die, so it doesn't trust Android completely:
+     *   - "batch finished" -> send the next batch at once
+     *   - "batch cancelled" (your finger touched the screen, a popup, etc.) -> retry in 0.3 s
+     *   - Android refused the batch -> retry in 0.5 s
+     *   - no answer at all within batch time + 1 s (some phones drop it) -> send anyway
+     * Two callback objects take turns so an answer about an old batch is ignored instead of
+     * starting a second loop. Nothing here allocates memory.
+     */
+    private final Loop loopA = new Loop(), loopB = new Loop();
+    private Loop current;
+
+    private final class Loop extends GestureResultCallback {
         @Override public void onCompleted(GestureDescription g) {
-            if (running && !dispatchGesture(batch, this, null)) stop();
+            if (this == current && running) send();
         }
         @Override public void onCancelled(GestureDescription g) {
-            // Your real finger touched the screen and Android cancelled the batch. Wait a
-            // moment so your touch (e.g. pressing STOP) isn't fought by the clicker.
-            if (running) handler.postDelayed(resume, 300);
+            if (this == current && running) retry(300);
         }
+    }
+
+    private final Runnable kick = new Runnable() {
+        @Override public void run() { if (running) send(); }
     };
 
-    private final Runnable resume = new Runnable() {
-        @Override public void run() {
-            if (running && !dispatchGesture(batch, onBatchDone, null)) stop();
+    private void send() {
+        handler.removeCallbacks(kick);
+        current = (current == loopA) ? loopB : loopA;
+        if (dispatchGesture(batch, current, null)) {
+            handler.postDelayed(kick, batchMs + 1000);   // watchdog
+        } else {
+            handler.postDelayed(kick, 500);
         }
-    };
+    }
+
+    private void retry(long delayMs) {
+        handler.removeCallbacks(kick);
+        handler.postDelayed(kick, delayMs);
+    }
 
     @Override protected void onServiceConnected() {
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
@@ -182,6 +206,7 @@ public class ClickService extends AccessibilityService {
             b.addStroke(new GestureDescription.StrokeDescription(p, (long) i * ms, hold));
         }
         batch = b.build();
+        batchMs = (long) (n - 1) * ms + hold;
 
         // Taps must pass through the target to the game underneath; it stays visible.
         targetLp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
@@ -189,12 +214,13 @@ public class ClickService extends AccessibilityService {
 
         running = true;
         updateStartStop();
-        if (!dispatchGesture(batch, onBatchDone, null)) stop();
+        send();
     }
 
     private void stop() {
         running = false;
-        handler.removeCallbacks(resume);
+        current = null;
+        handler.removeCallbacks(kick);
         if (target != null) {
             targetLp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
             wm.updateViewLayout(target, targetLp);
