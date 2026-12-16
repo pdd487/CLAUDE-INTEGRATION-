@@ -21,12 +21,15 @@ import android.view.accessibility.AccessibilityEvent;
 import android.widget.TextView;
 
 /**
- * The whole clicker. Two tiny overlay views:
- *   - a ring (the target) you drag onto the spot to tap
- *   - a round button: tap = start/stop, drag = move it, hold 1 second = turn TapClicker off
+ * The whole clicker is ONE small overlay button:
+ *   - drag it onto the spot you want tapped (its center is the tap spot)
+ *   - tap it: it jumps to the side of the screen and taps where it was sitting
+ *   - tap it again: stops, and it jumps back onto the spot
+ *   - hold it 1 second: turns TapClicker off
  *
  * Low-resource design:
- *   - Subscribes to no accessibility events, so it never runs unless you touch its button.
+ *   - One tiny window, no other views. Subscribes to no accessibility events, so it never
+ *     runs unless you touch its button.
  *   - Taps are batched: one gesture holds up to 20 taps, so the app only wakes up once per
  *     batch (e.g. every 200 ms at 10 ms per tap), not once per tap.
  *   - The batch is built once when you press start and then re-sent as is: no objects are
@@ -44,11 +47,12 @@ public class ClickService extends AccessibilityService {
 
     private WindowManager wm;
     private TextView button;
-    private View target;
-    private WindowManager.LayoutParams buttonLp, targetLp;
+    private WindowManager.LayoutParams lp;
+    private GradientDrawable idleBg, runBg;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
-    private boolean running;
+    private boolean running, parked;
+    private int homeX, homeY;          // where the button sat (the tap spot) before it moved aside
     private GestureDescription batch;
 
     private final GestureResultCallback onBatchDone = new GestureResultCallback() {
@@ -72,27 +76,28 @@ public class ClickService extends AccessibilityService {
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         float d = getResources().getDisplayMetrics().density;
 
-        // Target ring: see-through middle so you can see what's under it.
-        GradientDrawable ring = new GradientDrawable();
-        ring.setShape(GradientDrawable.OVAL);
-        ring.setColor(0x2200C853);
-        ring.setStroke((int) (3 * d), 0xFF00C853);
-        target = new View(this);
-        target.setBackground(ring);
-        targetLp = overlayParams((int) (44 * d), (int) (160 * d), (int) (300 * d));
-        target.setOnTouchListener(new Dragger(targetLp, false));
+        idleBg = circle(0xDD2962FF);
+        runBg = circle(0xDDD50000);
 
-        // Start/stop button.
         button = new TextView(this);
         button.setGravity(Gravity.CENTER);
         button.setTextColor(Color.WHITE);
         button.setTextSize(20);
         updateButton();
-        buttonLp = overlayParams((int) (52 * d), (int) (8 * d), (int) (200 * d));
-        button.setOnTouchListener(new Dragger(buttonLp, true));
 
-        wm.addView(target, targetLp);
-        wm.addView(button, buttonLp);
+        int size = (int) (52 * d);
+        lp = new WindowManager.LayoutParams(
+                size, size,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT);
+        lp.gravity = Gravity.TOP | Gravity.LEFT;
+        lp.x = (int) (150 * d);
+        lp.y = (int) (300 * d);
+        button.setOnTouchListener(new Dragger());
+        wm.addView(button, lp);
 
         // Stop if the screen turns off, so it never taps away in your pocket.
         IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF);
@@ -104,25 +109,15 @@ public class ClickService extends AccessibilityService {
         @Override public void onReceive(Context c, Intent i) { stop(); }
     };
 
-    private WindowManager.LayoutParams overlayParams(int size, int x, int y) {
-        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                size, size,
-                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                PixelFormat.TRANSLUCENT);
-        lp.gravity = Gravity.TOP | Gravity.LEFT;
-        lp.x = x;
-        lp.y = y;
-        return lp;
+    private static GradientDrawable circle(int color) {
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setColor(color);
+        return g;
     }
 
     private void updateButton() {
-        GradientDrawable bg = new GradientDrawable();
-        bg.setShape(GradientDrawable.OVAL);
-        bg.setColor(running ? 0xDDD50000 : 0xDD2962FF);
-        button.setBackground(bg);
+        button.setBackground(running ? runBg : idleBg);
         button.setText(running ? "\u25A0" : "\u25B6");
     }
 
@@ -132,10 +127,12 @@ public class ClickService extends AccessibilityService {
         if (ms > MAX_MS) ms = MAX_MS;
         long hold = Math.max(1, ms / 2);   // finger-down time per tap; the rest is the gap
 
+        // The tap spot is the button's own center.
         int[] loc = new int[2];
-        target.getLocationOnScreen(loc);
+        button.getLocationOnScreen(loc);
+        float cx = loc[0] + button.getWidth() / 2f;
         Path p = new Path();
-        p.moveTo(loc[0] + target.getWidth() / 2f, loc[1] + target.getHeight() / 2f);
+        p.moveTo(cx, loc[1] + button.getHeight() / 2f);
 
         int n = GestureDescription.getMaxStrokeCount();   // 10 or 20 depending on Android version
         GestureDescription.Builder b = new GestureDescription.Builder();
@@ -144,39 +141,42 @@ public class ClickService extends AccessibilityService {
         }
         batch = b.build();
 
-        // Let taps fall through the ring to the game underneath.
-        targetLp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-        wm.updateViewLayout(target, targetLp);
-        target.setAlpha(0.35f);
+        // Move out of the way: to the screen edge on the far side from the spot.
+        homeX = lp.x;
+        homeY = lp.y;
+        int screenW = getResources().getDisplayMetrics().widthPixels;
+        lp.x = cx > screenW / 2f ? 0 : screenW - lp.width;
+        wm.updateViewLayout(button, lp);
+        parked = true;
 
         running = true;
         updateButton();
         if (!dispatchGesture(batch, onBatchDone, null)) stop();
     }
 
-    private void stop() {
+    /** Stop clicking but leave the button where it is. */
+    private void halt() {
         running = false;
         handler.removeCallbacks(resume);
-        if (target != null) {
-            targetLp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-            wm.updateViewLayout(target, targetLp);
-            target.setAlpha(1f);
-            updateButton();
-        }
+        if (button != null) updateButton();
     }
 
-    /** Drag to move. On the button: a short tap toggles, a 1-second hold turns the service off. */
+    /** Stop clicking and put the button back on the tap spot. */
+    private void stop() {
+        halt();
+        if (parked && button != null) {
+            lp.x = homeX;
+            lp.y = homeY;
+            wm.updateViewLayout(button, lp);
+        }
+        parked = false;
+    }
+
+    /** Drag to move. Short tap = start/stop. Hold 1 second = turn TapClicker off. */
     private final class Dragger implements View.OnTouchListener {
-        private final WindowManager.LayoutParams lp;
-        private final boolean isButton;
         private float downX, downY;
         private int startX, startY;
         private boolean moved, wasRunning;
-
-        Dragger(WindowManager.LayoutParams lp, boolean isButton) {
-            this.lp = lp;
-            this.isButton = isButton;
-        }
 
         @Override public boolean onTouch(View v, MotionEvent e) {
             switch (e.getActionMasked()) {
@@ -185,23 +185,26 @@ public class ClickService extends AccessibilityService {
                     startX = lp.x; startY = lp.y;
                     moved = false;
                     // Touching the button stops clicking right away, so the clicker
-                    // never fights your finger (a short tap on ■ = stop).
+                    // never fights your finger.
                     wasRunning = running;
-                    if (isButton && running) stop();
+                    if (running) halt();
                     return true;
                 case MotionEvent.ACTION_MOVE:
                     float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
                     if (!moved && dx * dx + dy * dy < 400) return true;   // 20 px slop
                     moved = true;
+                    parked = false;   // dragged: wherever you drop it is the new spot
                     lp.x = startX + (int) dx;
                     lp.y = startY + (int) dy;
                     wm.updateViewLayout(v, lp);
                     return true;
                 case MotionEvent.ACTION_UP:
-                    if (isButton && !moved) {
+                    if (!moved) {
                         if (e.getEventTime() - e.getDownTime() > 1000) {
                             disableSelf();     // fully off: no overlay, nothing running
-                        } else if (!wasRunning) {
+                        } else if (wasRunning) {
+                            stop();            // back onto the tap spot
+                        } else {
                             start();
                         }
                     }
@@ -218,11 +221,9 @@ public class ClickService extends AccessibilityService {
     @Override public void onDestroy() {
         stop();
         if (button != null) unregisterReceiver(screenOff);
-        if (wm != null) {
-            if (button != null) wm.removeView(button);
-            if (target != null) wm.removeView(target);
+        if (wm != null && button != null) {
+            wm.removeView(button);
             button = null;
-            target = null;
         }
         super.onDestroy();
     }

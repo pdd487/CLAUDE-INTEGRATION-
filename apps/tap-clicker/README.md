@@ -15,12 +15,13 @@ permission, no libraries.
 
 ## Use
 
+There's one floating button. Its center is the tap spot.
+
 | Do this | It does |
 | --- | --- |
-| Drag the **green ring** | Picks the spot to tap |
-| Tap **▶** (blue) | Starts tapping. Button turns red **■** |
-| Tap **■** (red) | Stops |
-| Drag the button | Moves it out of the way |
+| Drag the button | Puts it on the spot you want tapped |
+| Tap **▶** (blue) | Button jumps to the side of the screen, turns red **■**, and taps where it was |
+| Tap **■** (red) | Stops, and the button jumps back onto the spot |
 | Hold the button 1 second | Turns TapClicker fully off (turn back on in Accessibility settings) |
 
 Speed: set "time between taps" in the app. Default 10 ms ≈ 100 taps/sec, minimum 2 ms.
@@ -34,6 +35,7 @@ screen. On iPhone use the built-in Switch Control "recipe" instead.
 
 ## Why it's light
 
+- One small on-screen button and nothing else (no target ring or extra windows).
 - Subscribes to zero accessibility events and can't read the screen, so it sleeps unless you
   touch its button.
 - Taps are sent in batches of 10–20 per system call, so the app wakes up a few times a second,
