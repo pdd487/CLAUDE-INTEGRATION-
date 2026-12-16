@@ -5,6 +5,7 @@
     <application
         android:label="TapClicker"
         android:allowBackup="false"
+        android:hardwareAccelerated="false"
         android:theme="@android:style/Theme.DeviceDefault">
 
         <activity

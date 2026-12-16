@@ -1,6 +1,6 @@
 # TapClicker
 
-A tiny Android auto clicker for idle/clicker games. **17 KB APK**, no ads, no internet
+A tiny Android auto clicker for idle/clicker games. **21 KB APK**, no ads, no internet
 permission, no libraries.
 
 ## Install
@@ -19,15 +19,21 @@ On screen you get a yellow **⊕ target** and a small bar: **[ ▶ START ] [ ✕
 
 | Do this | It does |
 | --- | --- |
-| Drag the **⊕ target** | Picks the spot to tap (it stays visible while clicking) |
-| Press **▶ START** | Starts tapping. Turns into **■ STOP** |
-| Press **■ STOP** | Stops |
+| Drag the **⊕ target** | Picks the spot to tap |
+| Press **▶ START** | Starts tapping. The target is removed from the screen while clicking |
+| Press **■ STOP** | Stops. The target comes back |
 | Press **✕** | Closes TapClicker completely. Turn it back on from the app |
 | Drag the bar | Moves it out of the way |
 
-Speed: pick 5, 10, 25, 50, 100 or 200 taps per second in the app (default 50). If a game
-misses taps, pick slower: many games only count about one tap per screen frame, so going
-faster than ~60/sec does nothing except make the phone work harder.
+Speed is two settings in the app:
+
+- **Fingers** (1, 2, 3, 5, 10): how many fingers press the spot at the same instant. Most
+  games count each finger, so this multiplies your taps.
+- **Taps per second, per finger** (10 to 500).
+
+Total = fingers × taps per second. One finger past ~60/sec mostly gets ignored by games
+(they read touches once per screen frame), so add fingers to go faster. If a game misses
+taps, use fewer fingers or a lower speed.
 
 It stops by itself when the screen turns off.
 
@@ -36,10 +42,13 @@ screen. On iPhone use the built-in Switch Control "recipe" instead.
 
 ## Why it's light
 
-- Two tiny on-screen windows (the target and the bar) and nothing else.
+- Graphics acceleration is off for the whole app, so the GPU driver is never loaded into its
+  memory.
+- While clicking, the only thing on screen is one small, plain, opaque bar. The target is
+  removed (not just hidden), and nothing redraws.
 - Subscribes to zero accessibility events and can't read the screen, so it sleeps unless you
   touch its button.
-- Taps are sent in batches of 10–20 per system call, so the app wakes up a few times a second,
+- Taps are sent in batches of up to 20 finger-presses per system call, so the app wakes up a few times a second,
   not once per tap.
 - The tap batch is built once at start and reused: no memory allocated while clicking.
 - Nothing on screen redraws while clicking (no counters, no animations).

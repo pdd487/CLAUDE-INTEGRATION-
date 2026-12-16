@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
@@ -25,33 +26,39 @@ import android.widget.TextView;
 
 /**
  * On screen:
- *   - TARGET: a small "+" circle. Drag it onto the spot to tap. It stays visible while
- *     clicking so you can see exactly where the taps land (taps pass straight through it).
- *   - CONTROL BAR: [ ▶ START / ■ STOP ] [ ✕ ]. Drag the bar to move it.
- *     ✕ closes TapClicker completely.
+ *   - TARGET (yellow "+" circle): drag it onto the spot to tap. Only shown while stopped;
+ *     it is removed from the screen while clicking.
+ *   - BAR: [ START / STOP ] [ X ]. Plain opaque rectangles. Drag it to move it.
+ *     X closes TapClicker completely.
+ *
+ * Speed: every tap presses FINGERS fingers on the spot at the same instant, so
+ * taps per second = fingers x taps-per-finger-per-second.
  *
  * Low-resource design:
- *   - Two tiny windows (target ~40 dp, bar ~150x48 dp), nothing else.
+ *   - The whole app runs with graphics acceleration off (manifest), so the GPU driver is never
+ *     loaded into this process. While clicking, the only thing on screen is one small static,
+ *     opaque bar; nothing is ever redrawn.
  *   - Subscribes to no accessibility events, so it never runs unless you touch it.
- *   - Taps are batched: one gesture holds up to 20 taps, so the app wakes up once per batch,
- *     not once per tap.
- *   - The batch is built once at START and reused: no memory allocated while clicking.
- *   - Nothing redraws while clicking: no counters, no animations.
- *   - No timers or threads. The next batch is sent from the "previous batch finished" callback.
+ *   - Taps are batched (up to 20 finger-presses per system call), built once at START and
+ *     reused: no memory is allocated while clicking.
+ *   - No threads. One timer message per batch as a watchdog.
  */
 public class ClickService extends AccessibilityService {
 
     static final String PREFS = "c";
     static final String KEY_MS = "ms";
-    static final int DEFAULT_MS = 20;    // 50 taps/sec
+    static final String KEY_FINGERS = "f";
+    static final int DEFAULT_MS = 20;    // 50 taps/sec per finger
+    static final int DEFAULT_FINGERS = 1;
     static final int MIN_MS = 2;
     static final int MAX_MS = 2000;
+    static final int MAX_FINGERS = 10;
 
     private WindowManager wm;
     private TextView target, startStop, close;
     private LinearLayout bar;
     private WindowManager.LayoutParams targetLp, barLp;
-    private GradientDrawable startBg, stopBg;
+    private boolean targetShown;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     private boolean running;
@@ -103,33 +110,37 @@ public class ClickService extends AccessibilityService {
         DisplayMetrics dm = getResources().getDisplayMetrics();
         float d = dm.density;
 
-        // --- Target: high-contrast ring with a "+" in the middle (the exact tap point).
-        GradientDrawable ring = rounded(0x55FF1744, 999 * d);
+        // --- Target: ring with a "+" in the middle (the exact tap point). Only shown while
+        // stopped, so its translucency costs nothing while clicking.
+        GradientDrawable ring = new GradientDrawable();
+        ring.setShape(GradientDrawable.OVAL);
+        ring.setColor(0x55FF1744);
         ring.setStroke((int) (3 * d), 0xFFFFEA00);
-        target = label("+", 22, ring);
+        target = new TextView(this);
+        target.setText("+");
+        target.setTextSize(22);
+        target.setTextColor(Color.WHITE);
         target.setTypeface(Typeface.DEFAULT_BOLD);
+        target.setGravity(Gravity.CENTER);
+        target.setBackground(ring);
         int ts = (int) (40 * d);
-        targetLp = params(ts, ts, dm.widthPixels / 2 - ts / 2, dm.heightPixels / 2 - ts / 2);
+        targetLp = params(ts, ts, dm.widthPixels / 2 - ts / 2, dm.heightPixels / 2 - ts / 2,
+                PixelFormat.TRANSLUCENT);
         target.setOnTouchListener(new Mover(target, targetLp) {
             @Override void onTap(View v) { }
         });
 
-        // --- Control bar: START/STOP and CLOSE.
-        startBg = rounded(0xEE00A152, 24 * d);
-        stopBg = rounded(0xEED50000, 24 * d);
-        startStop = label("", 16, startBg);
-        startStop.setTypeface(Typeface.DEFAULT_BOLD);
-        close = label("\u2715", 18, rounded(0xEE424242, 24 * d));
-
+        // --- Bar: plain opaque rectangles, no rounding or transparency to blend.
+        int h = (int) (44 * d);
+        startStop = cell("");
+        close = cell("\u2715");
+        close.setBackgroundColor(0xFF424242);
         bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.HORIZONTAL);
-        int h = (int) (48 * d);
-        LinearLayout.LayoutParams ssLp = new LinearLayout.LayoutParams((int) (110 * d), h);
-        LinearLayout.LayoutParams clLp = new LinearLayout.LayoutParams(h, h);
-        clLp.leftMargin = (int) (6 * d);
-        bar.addView(startStop, ssLp);
-        bar.addView(close, clLp);
-        barLp = params(WindowManager.LayoutParams.WRAP_CONTENT, h, (int) (12 * d), (int) (120 * d));
+        bar.addView(startStop, new LinearLayout.LayoutParams((int) (96 * d), h));
+        bar.addView(close, new LinearLayout.LayoutParams(h, h));
+        barLp = params(WindowManager.LayoutParams.WRAP_CONTENT, h, (int) (12 * d), (int) (120 * d),
+                PixelFormat.OPAQUE);
 
         startStop.setOnTouchListener(new Mover(bar, barLp) {
             @Override void onTap(View v) { if (!wasRunning) start(); }
@@ -139,7 +150,7 @@ public class ClickService extends AccessibilityService {
         });
 
         updateStartStop();
-        wm.addView(target, targetLp);
+        showTarget(true);
         wm.addView(bar, barLp);
 
         // Stop if the screen turns off, so it never taps away in your pocket.
@@ -152,79 +163,87 @@ public class ClickService extends AccessibilityService {
         @Override public void onReceive(Context c, Intent i) { stop(); }
     };
 
-    private static GradientDrawable rounded(int color, float radius) {
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(color);
-        g.setCornerRadius(radius);
-        return g;
-    }
-
-    private TextView label(String text, int sp, GradientDrawable bg) {
+    private TextView cell(String text) {
         TextView t = new TextView(this);
         t.setText(text);
-        t.setTextSize(sp);
+        t.setTextSize(16);
         t.setTextColor(Color.WHITE);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setGravity(Gravity.CENTER);
-        t.setBackground(bg);
         return t;
     }
 
-    private WindowManager.LayoutParams params(int w, int h, int x, int y) {
+    private WindowManager.LayoutParams params(int w, int h, int x, int y, int format) {
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
                 w, h,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                         | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                PixelFormat.TRANSLUCENT);
+                format);
         lp.gravity = Gravity.TOP | Gravity.LEFT;
         lp.x = x;
         lp.y = y;
         return lp;
     }
 
+    /** Adding/removing the window (not just hiding it) frees its screen buffers while clicking. */
+    private void showTarget(boolean show) {
+        if (show == targetShown || target == null) return;
+        if (show) wm.addView(target, targetLp);
+        else wm.removeView(target);
+        targetShown = show;
+    }
+
     private void updateStartStop() {
-        startStop.setBackground(running ? stopBg : startBg);
+        startStop.setBackgroundColor(running ? 0xFFD50000 : 0xFF00A152);
         startStop.setText(running ? "\u25A0 STOP" : "\u25B6 START");
     }
 
     private void start() {
-        int ms = getSharedPreferences(PREFS, MODE_PRIVATE).getInt(KEY_MS, DEFAULT_MS);
-        if (ms < MIN_MS) ms = MIN_MS;
-        if (ms > MAX_MS) ms = MAX_MS;
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        int ms = clamp(prefs.getInt(KEY_MS, DEFAULT_MS), MIN_MS, MAX_MS);
+        int n = GestureDescription.getMaxStrokeCount();   // 10 or 20 depending on Android version
+        int fingers = clamp(prefs.getInt(KEY_FINGERS, DEFAULT_FINGERS), 1, Math.min(MAX_FINGERS, n));
         long hold = Math.max(1, ms / 2);   // finger-down time per tap; the rest is the gap
 
-        // Tap point = center of the target.
+        // Tap point = center of the target. Extra fingers sit 1 px apart on the same spot.
         int[] loc = new int[2];
         target.getLocationOnScreen(loc);
-        Path p = new Path();
-        p.moveTo(loc[0] + target.getWidth() / 2f, loc[1] + target.getHeight() / 2f);
+        float x = loc[0] + target.getWidth() / 2f, y = loc[1] + target.getHeight() / 2f;
+        Path[] spots = new Path[fingers];
+        for (int f = 0; f < fingers; f++) {
+            spots[f] = new Path();
+            spots[f].moveTo(x + (f % 2 == 0 ? f / 2 : -(f + 1) / 2), y);
+        }
 
-        int n = GestureDescription.getMaxStrokeCount();   // 10 or 20 depending on Android version
+        int slots = n / fingers;           // how many taps fit in one batch
         GestureDescription.Builder b = new GestureDescription.Builder();
-        for (int i = 0; i < n; i++) {
-            b.addStroke(new GestureDescription.StrokeDescription(p, (long) i * ms, hold));
+        for (int i = 0; i < slots; i++) {
+            for (int f = 0; f < fingers; f++) {
+                b.addStroke(new GestureDescription.StrokeDescription(spots[f], (long) i * ms, hold));
+            }
         }
         batch = b.build();
-        batchMs = (long) (n - 1) * ms + hold;
+        batchMs = (long) (slots - 1) * ms + hold;
 
-        // Taps must pass through the target to the game underneath; it stays visible.
-        targetLp.flags |= WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-        wm.updateViewLayout(target, targetLp);
-
+        showTarget(false);
         running = true;
         updateStartStop();
         send();
+    }
+
+    private static int clamp(int v, int lo, int hi) {
+        return v < lo ? lo : (v > hi ? hi : v);
     }
 
     private void stop() {
         running = false;
         current = null;
         handler.removeCallbacks(kick);
-        if (target != null) {
-            targetLp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-            wm.updateViewLayout(target, targetLp);
+        if (bar != null) {
             updateStartStop();
+            showTarget(true);
         }
     }
 
@@ -253,7 +272,6 @@ public class ClickService extends AccessibilityService {
                     // Stop right away on touch so the clicker never fights your finger.
                     wasRunning = running;
                     if (running) stop();
-                    v.setAlpha(0.6f);
                     return true;
                 case MotionEvent.ACTION_MOVE:
                     float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
@@ -264,11 +282,9 @@ public class ClickService extends AccessibilityService {
                     wm.updateViewLayout(window, lp);
                     return true;
                 case MotionEvent.ACTION_UP:
-                    v.setAlpha(1f);
                     if (!moved) onTap(v);
                     return true;
                 case MotionEvent.ACTION_CANCEL:
-                    v.setAlpha(1f);
                     return true;
             }
             return false;
@@ -280,11 +296,12 @@ public class ClickService extends AccessibilityService {
     @Override public void onInterrupt() { stop(); }
 
     @Override public void onDestroy() {
-        stop();
+        running = false;
+        handler.removeCallbacks(kick);
         if (wm != null && bar != null) {
             unregisterReceiver(screenOff);
+            showTarget(false);
             wm.removeView(bar);
-            wm.removeView(target);
             bar = null;
             target = null;
         }

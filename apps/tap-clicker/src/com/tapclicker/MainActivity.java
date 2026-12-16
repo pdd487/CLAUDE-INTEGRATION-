@@ -15,11 +15,13 @@ import android.widget.TextView;
 /** Setup screen: turn the clicker on/off and pick a speed. Not needed while clicking. */
 public class MainActivity extends Activity {
 
-    /** Speed presets, in taps per second. */
-    private static final int[] RATES = {5, 10, 25, 50, 100, 200};
+    /** Presets: fingers pressed together on the spot, and taps per second for each finger. */
+    private static final int[] FINGERS = {1, 2, 3, 5, 10};
+    private static final int[] RATES = {10, 25, 50, 100, 200, 500};
 
-    private TextView status;
+    private TextView status, total;
     private Button power;
+    private final Button[] fingerButtons = new Button[FINGERS.length];
     private final Button[] speedButtons = new Button[RATES.length];
     private SharedPreferences prefs;
 
@@ -53,36 +55,22 @@ public class MainActivity extends Activity {
         });
         col.addView(power);
 
-        TextView speedLabel = new TextView(this);
-        speedLabel.setText("Speed (taps per second)");
-        speedLabel.setTextSize(18);
-        speedLabel.setTypeface(Typeface.DEFAULT_BOLD);
-        speedLabel.setPadding(0, pad, 0, pad / 4);
-        col.addView(speedLabel);
+        col.addView(heading("Fingers (all tap the same spot at once)", pad));
+        col.addView(row(FINGERS, fingerButtons, ClickService.KEY_FINGERS, false));
 
-        // Two rows of three speed buttons.
-        for (int row = 0; row < 2; row++) {
-            LinearLayout r = new LinearLayout(this);
-            r.setOrientation(LinearLayout.HORIZONTAL);
-            for (int c = 0; c < 3; c++) {
-                final int i = row * 3 + c;
-                Button sb = new Button(this);
-                sb.setTextSize(16);
-                sb.setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        prefs.edit().putInt(ClickService.KEY_MS, 1000 / RATES[i]).apply();
-                        showSpeed();
-                    }
-                });
-                r.addView(sb, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-                speedButtons[i] = sb;
-            }
-            col.addView(r);
-        }
+        col.addView(heading("Taps per second, per finger", pad));
+        col.addView(row(RATES, speedButtons, ClickService.KEY_MS, true));
+
+        total = new TextView(this);
+        total.setTextSize(18);
+        total.setTypeface(Typeface.DEFAULT_BOLD);
+        total.setPadding(0, pad / 2, 0, 0);
+        col.addView(total);
 
         TextView speedNote = new TextView(this);
-        speedNote.setText("Most games count up to about 50 taps a second. If taps get missed, pick a "
-                + "slower speed. Speed changes apply the next time you press START.");
+        speedNote.setText("More fingers is the fastest way up: most games count every finger, "
+                + "but only see about 60 taps per second from one finger. If a game misses taps, "
+                + "use fewer fingers or a lower speed. Changes apply the next time you press START.");
         speedNote.setPadding(0, pad / 4, 0, 0);
         col.addView(speedNote);
 
@@ -100,7 +88,8 @@ public class MainActivity extends Activity {
                 + "2. Go to your game. You'll see a yellow \u2295 target and a "
                 + "\u25B6 START  \u2715 bar.\n"
                 + "3. Drag the \u2295 target onto the spot you want tapped.\n"
-                + "4. Press \u25B6 START. Press \u25A0 STOP to stop.\n"
+                + "4. Press \u25B6 START. The target disappears while clicking (less work for your phone). "
+                + "Press \u25A0 STOP to stop; the target comes back.\n"
                 + "5. Press \u2715 to close TapClicker. Come back here to turn it on again.\n\n"
                 + "Drag the bar to move it out of the way.");
         col.addView(how);
@@ -130,12 +119,51 @@ public class MainActivity extends Activity {
         power.setText(enabled ? "Turn TapClicker OFF" : "Turn TapClicker ON");
     }
 
+    private TextView heading(String text, int pad) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextSize(18);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setPadding(0, pad, 0, pad / 4);
+        return t;
+    }
+
+    /** A row of preset buttons. For speeds the saved value is milliseconds between taps. */
+    private LinearLayout row(final int[] values, Button[] out, final String key, final boolean isRate) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < values.length; i++) {
+            final int v = values[i];
+            Button btn = new Button(this);
+            btn.setTextSize(15);
+            btn.setPadding(0, 0, 0, 0);
+            btn.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    prefs.edit().putInt(key, isRate ? 1000 / v : v).apply();
+                    showSpeed();
+                }
+            });
+            r.addView(btn, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+            out[i] = btn;
+        }
+        return r;
+    }
+
     private void showSpeed() {
         int ms = prefs.getInt(ClickService.KEY_MS, ClickService.DEFAULT_MS);
-        for (int i = 0; i < RATES.length; i++) {
-            boolean selected = 1000 / RATES[i] == ms;
-            speedButtons[i].setText((selected ? "\u2714 " : "") + RATES[i]);
-            speedButtons[i].setTypeface(selected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        int fingers = prefs.getInt(ClickService.KEY_FINGERS, ClickService.DEFAULT_FINGERS);
+        mark(fingerButtons, FINGERS, fingers, false);
+        mark(speedButtons, RATES, ms, true);
+        int rate = 1000 / ms;
+        total.setText("Total: " + fingers + " \u00D7 " + rate + " = up to " + (fingers * rate)
+                + " taps per second");
+    }
+
+    private static void mark(Button[] buttons, int[] values, int saved, boolean isRate) {
+        for (int i = 0; i < values.length; i++) {
+            boolean selected = (isRate ? 1000 / values[i] : values[i]) == saved;
+            buttons[i].setText(selected ? "[" + values[i] + "]" : String.valueOf(values[i]));
+            buttons[i].setTypeface(selected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
         }
     }
 }
