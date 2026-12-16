@@ -1,0 +1,1784 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d10">
+<meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Mexi Pay">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%233ddc97'/%3E%3Ctext x='32' y='44' font-family='Arial' font-weight='700' font-size='34' text-anchor='middle' fill='%230b0d10'%3E$%3C/text%3E%3C/svg%3E">
+<title>Mexi Payments</title>
+<!--
+  Mexi Payments — single-file payment tracker
+  ===========================================
+  Tracks every payment made to Mexi for Rent and Dog Sitting (Edgar).
+
+  * No backend, no build step, no external requests. Everything lives in this
+    file and all data is stored in the browser's localStorage under the key
+    defined by STORE_KEY below.
+  * Imports Chime / Cash App CSV exports (or pasted text), filters them down to
+    outgoing payments to Mexi, de-duplicates against the ledger, and queues
+    them for one-click categorizing.
+  * Export JSON / CSV regularly: clearing browser data clears localStorage.
+
+  Code layout (search for the ==== banners):
+    1. Constants & state      5. Ledger
+    2. Utilities              6. Payment modal
+    3. Persistence            7. Statement importer (CSV + Quick Paste)
+    4. Dashboard              8. Settings & backup
+                              9. Wiring / boot
+-->
+<style>
+  /* ---------- Design tokens (dark, high contrast) ---------- */
+  :root {
+    --bg: #0b0d10;
+    --surface: #14181d;
+    --surface-2: #1b2128;
+    --surface-3: #232a33;
+    --line: #2b333d;
+    --line-2: #3a4450;
+    --ink: #f3f6f9;
+    --ink-2: #b4bfcb;
+    --ink-3: #7f8b98;
+    --accent: #3ddc97;          /* money / primary */
+    --accent-ink: #062014;
+    --accent-soft: rgba(61, 220, 151, .14);
+    --rent: #5aa9ff;
+    --rent-soft: rgba(90, 169, 255, .15);
+    --dog: #ffb547;
+    --dog-soft: rgba(255, 181, 71, .15);
+    --other: #c39bff;
+    --other-soft: rgba(195, 155, 255, .15);
+    --warn: #ffcc4d;
+    --warn-soft: rgba(255, 204, 77, .14);
+    --bad: #ff6b6b;
+    --bad-soft: rgba(255, 107, 107, .14);
+    --info: #6fd3ff;
+    --info-soft: rgba(111, 211, 255, .14);
+    --radius: 14px;
+    --radius-sm: 9px;
+    --shadow: 0 10px 30px rgba(0, 0, 0, .45);
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.45 var(--font);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  [hidden] { display: none !important; }
+  h1, h2, h3 { margin: 0; line-height: 1.2; }
+  a { color: var(--accent); }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
+  .muted { color: var(--ink-2); }
+  .dim { color: var(--ink-3); }
+  .small { font-size: 13px; }
+  .tiny { font-size: 12px; }
+  .num { font-variant-numeric: tabular-nums; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .spacer { flex: 1; }
+
+  /* ---------- Buttons & form controls ---------- */
+  button, input, select, textarea { font: inherit; color: inherit; }
+  .btn {
+    appearance: none;
+    border: 1px solid var(--line-2);
+    background: var(--surface-2);
+    color: var(--ink);
+    padding: 9px 14px;
+    border-radius: var(--radius-sm);
+    font-weight: 600;
+    cursor: pointer;
+    min-height: 40px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    transition: background .15s, border-color .15s, transform .05s;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .btn:hover { background: var(--surface-3); }
+  .btn:active { transform: translateY(1px); }
+  .btn:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, .seg label:focus-within {
+    outline: 2px solid var(--accent); outline-offset: 2px;
+  }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .btn-primary:hover { background: #5be6a9; }
+  .btn-danger { border-color: rgba(255,107,107,.5); color: var(--bad); background: transparent; }
+  .btn-danger:hover { background: var(--bad-soft); }
+  .btn-ghost { background: transparent; border-color: transparent; color: var(--ink-2); }
+  .btn-ghost:hover { background: var(--surface-2); color: var(--ink); }
+  .btn-sm { min-height: 32px; padding: 5px 10px; font-size: 13px; }
+  .btn[disabled] { opacity: .45; cursor: not-allowed; }
+
+  label.field { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--ink-2); font-weight: 600; }
+  input[type=text], input[type=number], input[type=date], input[type=month], input[type=search], select, textarea {
+    background: var(--bg);
+    border: 1px solid var(--line-2);
+    border-radius: var(--radius-sm);
+    padding: 9px 11px;
+    min-height: 42px;
+    width: 100%;
+    color: var(--ink);
+    font-size: 16px; /* 16px stops iOS zooming on focus */
+  }
+  textarea { min-height: 110px; resize: vertical; font-family: var(--mono); font-size: 13px; }
+  input::placeholder, textarea::placeholder { color: var(--ink-3); }
+  select { appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--ink-2) 50%), linear-gradient(135deg, var(--ink-2) 50%, transparent 50%); background-position: calc(100% - 17px) 50%, calc(100% - 12px) 50%; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 30px; }
+  input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); }
+  ::-webkit-calendar-picker-indicator { filter: invert(.85); }
+
+  /* Segmented radio buttons (category / method / status pickers) */
+  .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+  .seg label { position: relative; flex: 1 1 auto; }
+  .seg input { position: absolute; opacity: 0; inset: 0; pointer-events: none; }
+  .seg span {
+    display: block; text-align: center; padding: 9px 10px; border-radius: var(--radius-sm);
+    border: 1px solid var(--line-2); background: var(--surface-2); color: var(--ink-2);
+    font-weight: 600; font-size: 14px; cursor: pointer; white-space: nowrap; user-select: none;
+  }
+  .seg input:checked + span { background: var(--accent-soft); border-color: var(--accent); color: var(--ink); }
+  .seg input[value="Rent"]:checked + span { background: var(--rent-soft); border-color: var(--rent); }
+  .seg input[value="Dog Sitting (Edgar)"]:checked + span { background: var(--dog-soft); border-color: var(--dog); }
+  .seg input[value="Combined / Other"]:checked + span { background: var(--other-soft); border-color: var(--other); }
+
+  /* ---------- Top bar ---------- */
+  .topbar {
+    position: sticky; top: 0; z-index: 20;
+    background: rgba(11, 13, 16, .92);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line);
+    padding-top: env(safe-area-inset-top);
+  }
+  .topbar-inner { display: flex; align-items: center; gap: 14px; padding-top: 12px; padding-bottom: 12px; }
+  .brand { display: flex; align-items: center; gap: 11px; flex: 1; min-width: 0; }
+  .logo { width: 38px; height: 38px; border-radius: 11px; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font-weight: 800; font-size: 20px; flex: none; }
+  .brand h1 { font-size: 18px; letter-spacing: -.01em; }
+  .brand p { margin: 1px 0 0; }
+  .btn-log { font-size: 16px; padding: 11px 18px; min-height: 46px; box-shadow: 0 0 0 4px rgba(61,220,151,.12); }
+
+  /* ---------- Cards ---------- */
+  main { padding-top: 18px; padding-bottom: 48px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--ink-3); font-weight: 700; }
+  .hero-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 14px; }
+
+  .alert-card { border-color: rgba(61,220,151,.45); background: linear-gradient(160deg, rgba(61,220,151,.10), var(--surface) 55%); }
+  .alert-card.empty { border-color: var(--line); background: var(--surface); }
+  .last-amount { font-size: 44px; font-weight: 800; letter-spacing: -.02em; line-height: 1.05; margin: 8px 0 4px; }
+  .last-date { font-size: 19px; font-weight: 700; }
+  .last-meta { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .last-sub { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line-2); display: grid; gap: 4px; }
+
+  .rent-card .badge-big {
+    display: inline-flex; align-items: center; gap: 8px; margin: 10px 0 6px;
+    font-size: 22px; font-weight: 800; padding: 8px 14px; border-radius: 12px; border: 1px solid;
+  }
+  .tone-ok { color: var(--accent); background: var(--accent-soft); border-color: rgba(61,220,151,.5); }
+  .tone-warn { color: var(--warn); background: var(--warn-soft); border-color: rgba(255,204,77,.5); }
+  .tone-bad { color: var(--bad); background: var(--bad-soft); border-color: rgba(255,107,107,.55); }
+  .tone-info { color: var(--info); background: var(--info-soft); border-color: rgba(111,211,255,.5); }
+  .tone-neutral { color: var(--ink-2); background: var(--surface-2); border-color: var(--line-2); }
+  .rent-next { margin-top: 12px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--line); }
+  .progress { height: 8px; border-radius: 99px; background: var(--surface-3); overflow: hidden; margin-top: 10px; }
+  .progress > i { display: block; height: 100%; background: var(--rent); border-radius: 99px; }
+
+  .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-top: 14px; }
+  .stat .val { font-size: 25px; font-weight: 800; margin-top: 6px; letter-spacing: -.01em; }
+  .stat .foot { margin-top: 2px; }
+  .stat.rent { border-top: 3px solid var(--rent); }
+  .stat.dog { border-top: 3px solid var(--dog); }
+  .stat.total { border-top: 3px solid var(--accent); }
+
+  /* Chips / pills */
+  .chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 99px; font-size: 12px; font-weight: 700; border: 1px solid var(--line-2); color: var(--ink-2); background: var(--surface-2); white-space: nowrap; }
+  .chip.cat-rent { color: var(--rent); background: var(--rent-soft); border-color: rgba(90,169,255,.45); }
+  .chip.cat-dog { color: var(--dog); background: var(--dog-soft); border-color: rgba(255,181,71,.45); }
+  .chip.cat-other { color: var(--other); background: var(--other-soft); border-color: rgba(195,155,255,.45); }
+  .chip.st-Paid { color: var(--accent); border-color: rgba(61,220,151,.4); background: transparent; }
+  .chip.st-Pending { color: var(--warn); border-color: rgba(255,204,77,.45); background: transparent; }
+  .chip.st-Scheduled { color: var(--info); border-color: rgba(111,211,255,.45); background: transparent; }
+  .count-badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; background: var(--warn); color: #1d1600; font-size: 12px; font-weight: 800; }
+
+  .banner { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 11px 14px; border-radius: var(--radius); margin-bottom: 14px; border: 1px solid rgba(255,204,77,.4); background: var(--warn-soft); color: var(--ink); }
+
+  /* ---------- Tabs ---------- */
+  .tabs { display: flex; gap: 4px; margin: 22px 0 14px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+  .tab { appearance: none; background: none; border: none; border-bottom: 3px solid transparent; padding: 11px 14px; color: var(--ink-2); font-weight: 700; cursor: pointer; white-space: nowrap; display: inline-flex; gap: 7px; align-items: center; }
+  .tab[aria-selected=true] { color: var(--ink); border-bottom-color: var(--accent); }
+
+  /* ---------- Ledger ---------- */
+  .filters { display: grid; grid-template-columns: 2fr repeat(5, 1fr); gap: 8px; }
+  .filter-summary { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 12px 0 8px; }
+  .ledger { display: flex; flex-direction: column; gap: 6px; }
+  .txn {
+    display: grid; grid-template-columns: 128px 110px 1fr auto auto; gap: 12px; align-items: center;
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm);
+    padding: 11px 14px; cursor: pointer; text-align: left; width: 100%;
+  }
+  .txn:hover { border-color: var(--line-2); background: var(--surface-2); }
+  .txn .amt { font-weight: 800; font-size: 17px; }
+  .txn .d1 { font-weight: 700; }
+  .txn .notes { min-width: 0; }
+  .txn .notes div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .txn .tags { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .empty-state { text-align: center; padding: 36px 16px; border: 1px dashed var(--line-2); border-radius: var(--radius); color: var(--ink-2); }
+
+  /* ---------- Import ---------- */
+  .import-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .drop {
+    display: block;
+    border: 2px dashed var(--line-2); border-radius: var(--radius); padding: 22px 16px; text-align: center;
+    background: var(--surface-2); cursor: pointer; transition: border-color .15s, background .15s;
+  }
+  .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .drop strong { display: block; font-size: 16px; margin-bottom: 4px; }
+  .import-report { margin-top: 12px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--line); font-size: 13px; }
+  .import-report ul { margin: 6px 0 0; padding-left: 18px; }
+
+  .queue-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 22px 0 10px; }
+  .queue-head h3 { font-size: 18px; margin-right: auto; }
+  .q-item { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; margin-bottom: 8px; }
+  .q-item.unsel { opacity: .62; }
+  .q-item.possible { border-color: rgba(255,204,77,.5); }
+  .q-top { display: grid; grid-template-columns: auto 120px 100px 1fr; gap: 12px; align-items: center; }
+  .q-amt { font-size: 18px; font-weight: 800; }
+  .q-desc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); font-size: 13px; }
+  .q-dup { margin-top: 8px; padding: 7px 10px; border-radius: 8px; background: var(--warn-soft); color: var(--warn); font-size: 13px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .q-controls { display: grid; grid-template-columns: auto 140px 130px 1fr 150px auto; gap: 8px; align-items: center; margin-top: 10px; }
+  .q-cats { display: flex; gap: 5px; }
+  .q-cat { min-height: 36px; padding: 6px 10px; font-size: 13px; }
+  .q-cat.on-rent { background: var(--rent-soft); border-color: var(--rent); color: var(--ink); }
+  .q-cat.on-dog { background: var(--dog-soft); border-color: var(--dog); color: var(--ink); }
+  .q-cat.on-other { background: var(--other-soft); border-color: var(--other); color: var(--ink); }
+  .q-controls input, .q-controls select { min-height: 36px; padding: 6px 9px; font-size: 14px; }
+
+  /* ---------- Settings ---------- */
+  .settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .settings-grid .card { display: flex; flex-direction: column; gap: 12px; }
+  .form-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .alias-list { display: flex; flex-wrap: wrap; gap: 6px; }
+  .alias-list .chip { font-size: 13px; padding: 4px 6px 4px 10px; }
+  .alias-list .chip button { background: none; border: none; color: var(--ink-3); cursor: pointer; padding: 0 4px; font-size: 15px; line-height: 1; }
+  .alias-list .chip button:hover { color: var(--bad); }
+  .check { display: flex; gap: 9px; align-items: center; font-weight: 600; color: var(--ink); font-size: 14px; }
+
+  /* ---------- Modal ---------- */
+  .modal { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-start; justify-content: center; padding: 5vh 12px 12px; background: rgba(0,0,0,.62); overflow-y: auto; }
+  .modal-box { width: 100%; max-width: 520px; background: var(--surface); border: 1px solid var(--line-2); border-radius: 18px; box-shadow: var(--shadow); padding: 18px; }
+  .modal-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .modal-head h2 { font-size: 19px; flex: 1; }
+  .modal form { display: flex; flex-direction: column; gap: 13px; }
+  .amount-input { position: relative; }
+  .amount-input span { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); font-size: 26px; font-weight: 800; color: var(--ink-3); pointer-events: none; }
+  .amount-input input { font-size: 30px; font-weight: 800; padding-left: 36px; min-height: 60px; }
+  .presets { display: flex; gap: 6px; flex-wrap: wrap; }
+  .modal-actions { display: flex; gap: 8px; margin-top: 4px; }
+  .modal-actions .btn-primary { flex: 1; font-size: 16px; min-height: 48px; }
+  .dup-warn { padding: 9px 11px; border-radius: var(--radius-sm); background: var(--warn-soft); border: 1px solid rgba(255,204,77,.45); color: var(--warn); font-size: 13px; }
+
+  /* ---------- Toast ---------- */
+  #toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 80; display: flex; flex-direction: column; gap: 8px; align-items: center; width: max-content; max-width: calc(100vw - 24px); }
+  .toast { background: var(--surface-3); border: 1px solid var(--line-2); color: var(--ink); padding: 10px 14px; border-radius: 12px; box-shadow: var(--shadow); display: flex; gap: 12px; align-items: center; font-weight: 600; font-size: 14px; animation: rise .18s ease-out; }
+  .toast.err { border-color: var(--bad); }
+  .toast button { background: none; border: none; color: var(--accent); font-weight: 800; cursor: pointer; padding: 0; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+
+  /* ---------- Responsive ---------- */
+  @media (max-width: 980px) {
+    .stats { grid-template-columns: repeat(3, 1fr); }
+    .filters { grid-template-columns: 1fr 1fr 1fr; }
+    .filters .f-search { grid-column: 1 / -1; }
+    .q-controls { grid-template-columns: 1fr 1fr; }
+    .q-controls .q-cats { grid-column: 1 / -1; }
+    .q-controls .q-note { grid-column: 1 / -1; }
+  }
+  @media (max-width: 760px) {
+    body { font-size: 15px; }
+    .topbar-inner { flex-wrap: wrap; gap: 10px; }
+    .btn-log { width: 100%; font-size: 17px; min-height: 52px; }
+    .hero-grid, .import-grid, .settings-grid { grid-template-columns: 1fr; }
+    .stats { grid-template-columns: 1fr 1fr; gap: 10px; }
+    .stat.total { grid-column: 1 / -1; }
+    .stat .val { font-size: 22px; }
+    .last-amount { font-size: 40px; }
+    .filters { grid-template-columns: 1fr 1fr; }
+    .tab { padding: 10px 9px; font-size: 14px; }
+    .txn { grid-template-columns: 1fr auto; gap: 6px 10px; }
+    .txn .c-date { grid-column: 1; grid-row: 1; }
+    .txn .c-amt { grid-column: 2; grid-row: 1; text-align: right; }
+    .txn .notes { grid-column: 1 / -1; }
+    .txn .tags { grid-column: 1 / -1; justify-content: flex-start; }
+    .txn .c-edit { display: none; }
+    .q-top { grid-template-columns: auto 1fr auto; }
+    .q-top .q-desc { grid-column: 1 / -1; white-space: normal; }
+    .form-2 { grid-template-columns: 1fr; }
+    .modal { padding: 0; align-items: flex-end; }
+    .modal-box { border-radius: 18px 18px 0 0; max-height: 94vh; overflow-y: auto; padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+  }
+</style>
+</head>
+<body>
+
+<!-- ===================== Top bar with the one-tap Quick Log ===================== -->
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">$</div>
+      <div>
+        <h1>Mexi Payments</h1>
+        <p class="muted tiny">Rent &amp; Dog Sitting (Edgar)</p>
+      </div>
+    </div>
+    <button class="btn btn-primary btn-log" data-action="open-log" type="button">+ Log Payment to Mexi</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <div id="backupBanner"></div>
+
+  <!-- ===================== Dashboard ===================== -->
+  <section class="hero-grid" aria-label="Status">
+    <article class="card alert-card" id="lastPayment" aria-live="polite"></article>
+    <article class="card rent-card" id="rentStatus" aria-live="polite"></article>
+  </section>
+  <section class="stats" id="stats" aria-label="Totals"></section>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab" role="tab" data-tab="ledger" aria-selected="true" type="button">Ledger</button>
+    <button class="tab" role="tab" data-tab="import" aria-selected="false" type="button">Import / Sync <span id="queueBadge"></span></button>
+    <button class="tab" role="tab" data-tab="settings" aria-selected="false" type="button">Settings &amp; Backup</button>
+  </nav>
+
+  <!-- ===================== Ledger tab ===================== -->
+  <section id="tab-ledger" role="tabpanel">
+    <div class="filters">
+      <input class="f-search" type="search" id="fSearch" placeholder="Search notes, amounts, IDs…" aria-label="Search">
+      <select id="fYear" aria-label="Year"></select>
+      <select id="fMonth" aria-label="Month"></select>
+      <select id="fCat" aria-label="Category"></select>
+      <select id="fMethod" aria-label="Payment app"></select>
+      <select id="fStatus" aria-label="Status"></select>
+    </div>
+    <div class="filter-summary small" id="filterSummary"></div>
+    <div class="ledger" id="ledger"></div>
+  </section>
+
+  <!-- ===================== Import tab ===================== -->
+  <section id="tab-import" role="tabpanel" hidden>
+    <div class="import-grid">
+      <div class="card">
+        <h2>Statement CSV</h2>
+        <p class="muted small">Drop a Chime or Cash App <code>.csv</code> export. The source format is detected automatically, then only <b>outgoing</b> payments to Mexi (or your aliases) are kept. Overlapping statements are safe to re-import.</p>
+        <label class="drop" id="dropZone" tabindex="0">
+          <strong>Tap to choose CSV files</strong>
+          <span class="muted small">or drag &amp; drop them here</span>
+          <input type="file" id="csvInput" accept=".csv,text/csv,text/plain" multiple hidden>
+        </label>
+        <div class="row" style="margin-top:12px">
+          <label class="field" style="flex:1">Treat file as
+            <select id="importSource">
+              <option value="auto">Auto-detect (recommended)</option>
+              <option value="chime">Chime</option>
+              <option value="cashapp">Cash App</option>
+              <option value="generic">Other bank / generic CSV</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Quick Paste</h2>
+        <p class="muted small">Paste CSV text, or copy rows straight from the Chime / Cash App activity screen. Lines mentioning an alias are pulled out with their date and amount.</p>
+        <textarea id="pasteBox" placeholder="Example:&#10;Dec 1, 2026   Sent to Mexi   -$1,200.00&#10;Dec 6, 2026   Mexi - weekend sitting   -$80.00"></textarea>
+        <div class="row" style="margin-top:10px">
+          <button class="btn btn-primary" data-action="parse-paste" type="button">Find payments</button>
+          <button class="btn btn-ghost" data-action="clear-paste" type="button">Clear</button>
+        </div>
+      </div>
+    </div>
+    <div id="importReport"></div>
+
+    <div class="queue-head">
+      <h3>Review queue <span class="dim small" id="queueCount"></span></h3>
+      <button class="btn btn-sm" data-action="q-autotag" type="button" title="Re-apply your amount / keyword rules">Auto-tag</button>
+      <button class="btn btn-sm" data-action="q-all-cat" data-cat="Rent" type="button">All → Rent</button>
+      <button class="btn btn-sm" data-action="q-all-cat" data-cat="Dog Sitting (Edgar)" type="button">All → Dog Sitting</button>
+      <button class="btn btn-sm btn-ghost" data-action="q-skip-selected" type="button">Skip selected</button>
+      <button class="btn btn-sm btn-ghost" data-action="q-clear" type="button">Clear queue</button>
+      <button class="btn btn-primary" data-action="q-add" id="qAddBtn" type="button">Add selected</button>
+    </div>
+    <div id="queue"></div>
+  </section>
+
+  <!-- ===================== Settings tab ===================== -->
+  <section id="tab-settings" role="tabpanel" hidden>
+    <form id="settingsForm" class="settings-grid" autocomplete="off">
+      <div class="card">
+        <h2>Monthly rent reminder</h2>
+        <div class="form-2">
+          <label class="field">Standard monthly rent ($)
+            <input type="text" inputmode="decimal" id="sRent" placeholder="e.g. 1200">
+          </label>
+          <label class="field">Due day of month
+            <input type="number" min="1" max="31" id="sDueDay">
+          </label>
+          <label class="field">"Due Soon" warning (days before)
+            <input type="number" min="0" max="27" id="sDueSoon">
+          </label>
+          <label class="field">Early-pay window (days)
+            <input type="number" min="0" max="27" id="sEarly">
+          </label>
+        </div>
+        <p class="dim tiny" style="margin:0">A Rent payment made within the early-pay window before a due date counts for that upcoming month (e.g. paying Dec 28 covers January). You can always change the "Rent month" on any payment.</p>
+      </div>
+
+      <div class="card">
+        <h2>Import matching</h2>
+        <label class="field">Recipient names / cashtags to match
+          <div class="row" style="flex-wrap:nowrap">
+            <input type="text" id="sAliasInput" placeholder="e.g. $MexiCash or Mexi Lopez">
+            <button class="btn" data-action="add-alias" type="button">Add</button>
+          </div>
+        </label>
+        <div class="alias-list" id="aliasList"></div>
+        <p class="dim tiny" style="margin:0">Matching is case-insensitive on whole words, so "Mexi" will not match "Mexican Grill".</p>
+        <label class="check"><input type="checkbox" id="sAutoTag"> Auto-tag imported rows by amount</label>
+        <div class="form-2">
+          <label class="field">Amounts ≥ this are Rent ($)
+            <input type="text" inputmode="decimal" id="sThreshold" placeholder="e.g. 500">
+          </label>
+          <label class="field">Default method for pasted text
+            <select id="sDefMethod"></select>
+          </label>
+        </div>
+        <p class="dim tiny" style="margin:0">Below the threshold defaults to Dog Sitting (Edgar). Words like "rent", "dog", "Edgar" or "sitting" in the description override the amount rule.</p>
+        <label class="field">Usual dog-sitting amount ($) — adds a quick-fill chip
+          <input type="text" inputmode="decimal" id="sDogPreset" placeholder="optional">
+        </label>
+      </div>
+
+      <div class="card">
+        <h2>Backup &amp; restore</h2>
+        <p class="muted small" style="margin:0">Your data lives only in this browser. Export a backup now and then, especially before clearing your browser cache or switching phones.</p>
+        <div class="row">
+          <button class="btn btn-primary" data-action="export-json" type="button">Export JSON backup</button>
+          <button class="btn" data-action="export-csv" type="button">Export CSV</button>
+        </div>
+        <div class="row">
+          <button class="btn" data-action="import-merge" type="button">Import backup (merge)</button>
+          <button class="btn btn-danger" data-action="import-replace" type="button">Restore (replace all)</button>
+        </div>
+        <p class="dim tiny" id="backupInfo" style="margin:0"></p>
+      </div>
+
+      <div class="card">
+        <h2>Save</h2>
+        <p class="muted small" style="margin:0">Changes to rent, matching and presets apply once saved.</p>
+        <div class="row">
+          <button class="btn btn-primary" type="submit">Save settings</button>
+          <button class="btn btn-ghost" data-action="reset-settings" type="button">Reset form</button>
+        </div>
+        <hr style="border:none;border-top:1px solid var(--line);width:100%;margin:6px 0">
+        <h2>Danger zone</h2>
+        <div class="row">
+          <button class="btn btn-danger" data-action="wipe" type="button">Delete all data…</button>
+        </div>
+      </div>
+    </form>
+  </section>
+</main>
+
+<!-- ===================== Payment modal (log + edit) ===================== -->
+<div class="modal" id="payModal" hidden role="dialog" aria-modal="true" aria-labelledby="payTitle">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h2 id="payTitle">Log payment to Mexi</h2>
+      <button class="btn btn-ghost btn-sm" data-action="close-modal" type="button" aria-label="Close">✕</button>
+    </div>
+    <form id="payForm" autocomplete="off">
+      <input type="hidden" id="pId">
+      <div class="amount-input">
+        <span>$</span>
+        <input type="text" inputmode="decimal" id="pAmount" placeholder="0.00" aria-label="Amount" required>
+      </div>
+      <div class="presets" id="presets"></div>
+      <div>
+        <div class="small muted" style="font-weight:600;margin-bottom:5px">Category</div>
+        <div class="seg" id="pCat"></div>
+      </div>
+      <div>
+        <div class="small muted" style="font-weight:600;margin-bottom:5px">Paid with</div>
+        <div class="seg" id="pMethod"></div>
+      </div>
+      <div class="form-2">
+        <label class="field">Date
+          <input type="date" id="pDate" required>
+        </label>
+        <label class="field">Status
+          <select id="pStatus"></select>
+        </label>
+      </div>
+      <label class="field" id="pPeriodWrap">Rent month this covers
+        <input type="month" id="pPeriod">
+      </label>
+      <label class="field">Notes
+        <input type="text" id="pNotes" placeholder='e.g. "Dec Rent" or "Weekend sitting"' maxlength="200">
+      </label>
+      <div class="dim tiny" id="pMeta"></div>
+      <div id="pDupWarn"></div>
+      <div class="modal-actions">
+        <button class="btn btn-danger" id="pDelete" data-action="delete-payment" type="button" hidden>Delete</button>
+        <button class="btn btn-primary" type="submit" id="pSave">Save payment</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<input type="file" id="backupInput" accept=".json,.csv,application/json,text/csv" hidden>
+<div id="toast" aria-live="assertive"></div>
+
+<script>
+'use strict';
+
+/* =====================================================================
+   1. CONSTANTS & STATE
+   ===================================================================== */
+const STORE_KEY = 'mexiPayments.v1';
+const CATEGORIES = ['Rent', 'Dog Sitting (Edgar)', 'Combined / Other'];
+const CAT_SHORT = { 'Rent': 'Rent', 'Dog Sitting (Edgar)': 'Dog Sitting', 'Combined / Other': 'Other' };
+const CAT_CLASS = { 'Rent': 'cat-rent', 'Dog Sitting (Edgar)': 'cat-dog', 'Combined / Other': 'cat-other' };
+const METHODS = ['Chime', 'Cash App', 'Cash', 'Other'];
+const STATUSES = ['Paid', 'Pending', 'Scheduled'];
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const MON3 = MONTHS.map(m => m.slice(0, 3));
+
+const DEFAULT_SETTINGS = {
+  aliases: ['Mexi'],
+  rentAmount: 0,        // cents; 0 = reminder not configured yet
+  rentDueDay: 1,
+  dueSoonDays: 5,
+  earlyDays: 10,
+  autoTag: true,
+  rentThreshold: 30000, // cents: imported amounts >= this default to Rent
+  defaultMethod: 'Chime',
+  dogPreset: 0          // cents
+};
+
+/*
+  Payment record shape (amounts are stored in integer cents to avoid
+  floating-point rounding):
+  {
+    id, date: 'YYYY-MM-DD', cents, category, method, status, notes,
+    period: 'YYYY-MM' | '',   // which rent month a Rent payment covers
+    source: 'manual' | 'chime' | 'cashapp' | 'generic' | 'paste' | 'backup',
+    extId: string | '',       // bank transaction id / fingerprint (dedupe key)
+    memo: string,             // original statement description (imports)
+    createdAt, updatedAt      // epoch ms
+  }
+*/
+let state; // loaded at boot (section 9), once every helper below is defined
+
+// UI-only state (not persisted)
+const ui = { tab: 'ledger', lastDeleted: null, backupMode: 'merge', periodTouched: false };
+
+/* =====================================================================
+   2. UTILITIES
+   ===================================================================== */
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+function uid() {
+  if (window.crypto && crypto.randomUUID) { try { return crypto.randomUUID(); } catch (e) { /* insecure context */ } }
+  return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+}
+
+/** Escape text for safe insertion into innerHTML. */
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+/** Format integer cents as $1,234.56 */
+function money(cents) {
+  const neg = cents < 0;
+  const v = Math.abs(Math.round(cents)) / 100;
+  return (neg ? '-' : '') + '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+/**
+ * Parse a money string into signed integer cents.
+ * Handles "$1,200.00", "-$25", "(25.00)", "25.5", "−$80" and "+$10".
+ * Returns null when no number is present.
+ */
+function parseMoney(str) {
+  if (typeof str === 'number') return Math.round(str * 100);
+  let s = String(str == null ? '' : str).trim();
+  if (!s) return null;
+  let neg = false;
+  if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1); }
+  s = s.replace(/[−–]/g, '-');            // unicode minus / en dash
+  if (/-/.test(s.replace(/\d.*$/, ''))) neg = true;   // minus before the digits
+  if (/\d\s*-\s*$/.test(s)) neg = true;              // trailing minus "25.00-"
+  const m = s.replace(/[^0-9.,]/g, '').replace(/,/g, '');
+  if (!m || isNaN(parseFloat(m))) return null;
+  const cents = Math.round(parseFloat(m) * 100);
+  return neg ? -cents : cents;
+}
+
+const pad = n => String(n).padStart(2, '0');
+function isoOf(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+function todayISO() { return isoOf(new Date()); }
+
+/** 'YYYY-MM-DD' -> local Date at midnight (avoids UTC shifting). */
+function dateOf(iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+function daysBetween(aISO, bISO) { return Math.round((dateOf(bISO) - dateOf(aISO)) / 86400000); }
+function daysInMonth(y, m) { return new Date(y, m, 0).getDate(); } // m is 1-based
+function fmtDate(iso, opts) {
+  if (!iso) return '—';
+  return dateOf(iso).toLocaleDateString('en-US', opts || { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+}
+function fmtShort(iso) { return fmtDate(iso, { month: 'short', day: 'numeric', year: 'numeric' }); }
+function relDays(iso) {
+  const n = daysBetween(iso, todayISO());
+  if (n === 0) return 'today';
+  if (n === 1) return 'yesterday';
+  if (n === -1) return 'tomorrow';
+  if (n < 0) return 'in ' + (-n) + ' days';
+  return n + ' days ago';
+}
+function periodOf(iso) { return iso.slice(0, 7); }
+function addMonths(period, k) {
+  let [y, m] = period.split('-').map(Number);
+  m += k;
+  while (m > 12) { m -= 12; y++; }
+  while (m < 1) { m += 12; y--; }
+  return y + '-' + pad(m);
+}
+function periodLabel(period, long) {
+  if (!period) return '';
+  const [y, m] = period.split('-').map(Number);
+  return (long ? MONTHS : MON3)[m - 1] + ' ' + y;
+}
+/** Due date (ISO) of the rent for a given 'YYYY-MM', clamping the day to the month length. */
+function dueDateOf(period) {
+  const [y, m] = period.split('-').map(Number);
+  return y + '-' + pad(m) + '-' + pad(Math.min(state.settings.rentDueDay, daysInMonth(y, m)));
+}
+/**
+ * Default rent month for a payment date: if the date is within the early-pay
+ * window before next month's due date, it covers next month; otherwise this one.
+ */
+function defaultPeriod(iso) {
+  const p = periodOf(iso);
+  const next = addMonths(p, 1);
+  return daysBetween(iso, dueDateOf(next)) <= state.settings.earlyDays ? next : p;
+}
+
+/** Small stable string hash (for fingerprinting rows without a transaction id). */
+function hash(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0).toString(36);
+}
+
+function download(filename, text, type) {
+  const blob = new Blob([text], { type });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+
+function toast(msg, opts = {}) {
+  const el = document.createElement('div');
+  el.className = 'toast' + (opts.error ? ' err' : '');
+  el.innerHTML = '<span>' + esc(msg) + '</span>';
+  if (opts.action) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = opts.action.label;
+    b.onclick = () => { opts.action.run(); el.remove(); };
+    el.appendChild(b);
+  }
+  $('#toast').appendChild(el);
+  setTimeout(() => el.remove(), opts.ms || 4200);
+}
+
+/* =====================================================================
+   3. PERSISTENCE (localStorage)
+   ===================================================================== */
+function blankState() {
+  return { version: 1, payments: [], settings: { ...DEFAULT_SETTINGS }, ignored: [], queue: [], lastBackupAt: null };
+}
+
+function load() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (!raw) return blankState();
+    const s = JSON.parse(raw);
+    return {
+      ...blankState(),
+      ...s,
+      settings: { ...DEFAULT_SETTINGS, ...(s.settings || {}) },
+      payments: Array.isArray(s.payments) ? s.payments.map(normalizePayment).filter(Boolean) : [],
+      ignored: Array.isArray(s.ignored) ? s.ignored : [],
+      queue: Array.isArray(s.queue) ? s.queue : []
+    };
+  } catch (e) {
+    // Never silently lose history: park the unreadable data under a side key
+    // before the app starts fresh, so it can be recovered by hand.
+    console.error('Could not read saved data', e);
+    try {
+      const raw = localStorage.getItem(STORE_KEY);
+      if (raw) localStorage.setItem(STORE_KEY + '.unreadable-' + Date.now(), raw);
+    } catch (e2) { /* storage unavailable */ }
+    setTimeout(() => toast('Saved data could not be read. A copy was kept aside — restore from your latest backup.', { error: true, ms: 10000 }), 300);
+    return blankState();
+  }
+}
+
+function save() {
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(state));
+  } catch (e) {
+    toast('Could not save — storage is full or blocked. Export a backup now!', { error: true, ms: 8000 });
+  }
+}
+
+/** Coerce any incoming payment-like object into a valid record (or null). */
+function normalizePayment(p) {
+  if (!p || typeof p !== 'object') return null;
+  const date = normalizeDate(p.date);
+  let cents = Number.isInteger(p.cents) ? p.cents : parseMoney(p.amount);
+  if (!date || cents == null) return null;
+  cents = Math.abs(cents);
+  const category = CATEGORIES.includes(p.category) ? p.category : matchCategory(p.category);
+  const method = METHODS.includes(p.method) ? p.method : matchOption(METHODS, p.method, 'Other');
+  const status = STATUSES.includes(p.status) ? p.status : matchOption(STATUSES, p.status, 'Paid');
+  return {
+    id: p.id || uid(),
+    date, cents, category, method, status,
+    notes: String(p.notes || '').slice(0, 200),
+    period: /^\d{4}-\d{2}$/.test(p.period || '') ? p.period : '',
+    source: p.source || 'manual',
+    extId: p.extId || '',
+    memo: String(p.memo || '').slice(0, 300),
+    createdAt: p.createdAt || Date.now(),
+    updatedAt: p.updatedAt || p.createdAt || Date.now()
+  };
+}
+function matchOption(list, val, fallback) {
+  const v = String(val || '').toLowerCase().replace(/[^a-z]/g, '');
+  return list.find(o => o.toLowerCase().replace(/[^a-z]/g, '') === v) || fallback;
+}
+function matchCategory(val) {
+  const v = String(val || '').toLowerCase();
+  if (/rent/.test(v)) return 'Rent';
+  if (/dog|edgar|sit/.test(v)) return 'Dog Sitting (Edgar)';
+  return 'Combined / Other';
+}
+
+/* =====================================================================
+   4. DASHBOARD
+   ===================================================================== */
+const byNewest = (a, b) => (b.date.localeCompare(a.date)) || (b.createdAt - a.createdAt);
+const sum = list => list.reduce((t, p) => t + p.cents, 0);
+
+function renderDashboard() {
+  const pays = state.payments;
+  const paid = pays.filter(p => p.status === 'Paid');
+  const today = todayISO();
+  const ym = periodOf(today), y = today.slice(0, 4);
+
+  /* ---- Last payment alert ---- */
+  const last = paid.slice().sort(byNewest)[0];
+  const upcoming = pays.filter(p => p.status !== 'Paid').sort(byNewest)[0];
+  const card = $('#lastPayment');
+  if (!last) {
+    card.className = 'card alert-card empty';
+    card.innerHTML = `
+      <h2>Last payment to Mexi</h2>
+      <div class="last-amount dim">—</div>
+      <p class="muted">No payments logged yet. Tap <b>+ Log Payment to Mexi</b> right after you send one, or import a Chime / Cash App statement.</p>
+      ${upcoming ? `<div class="last-sub small">${statusChip(upcoming.status)} ${money(upcoming.cents)} · ${esc(CAT_SHORT[upcoming.category])} · ${fmtShort(upcoming.date)}</div>` : ''}`;
+  } else {
+    card.className = 'card alert-card';
+    const lastOf = cat => paid.filter(p => p.category === cat).sort(byNewest)[0];
+    const lr = lastOf('Rent'), ld = lastOf('Dog Sitting (Edgar)');
+    card.innerHTML = `
+      <h2>Last payment to Mexi</h2>
+      <div class="last-amount num">${money(last.cents)}</div>
+      <div class="last-date">${fmtDate(last.date, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</div>
+      <div class="last-meta">
+        ${catChip(last.category)}
+        <span class="chip">${esc(last.method)}</span>
+        <span class="muted small">${relDays(last.date)}</span>
+        ${last.notes ? `<span class="muted small">· “${esc(last.notes)}”</span>` : ''}
+      </div>
+      <div class="last-sub small">
+        <div><span class="dim">Last Rent:</span> ${lr ? `<b class="num">${money(lr.cents)}</b> on ${fmtShort(lr.date)}${lr.period ? ` <span class="dim">(for ${periodLabel(lr.period)})</span>` : ''}` : '<span class="dim">none yet</span>'}</div>
+        <div><span class="dim">Last Dog Sitting:</span> ${ld ? `<b class="num">${money(ld.cents)}</b> on ${fmtShort(ld.date)}` : '<span class="dim">none yet</span>'}</div>
+        ${upcoming ? `<div>${statusChip(upcoming.status)} <b class="num">${money(upcoming.cents)}</b> ${esc(CAT_SHORT[upcoming.category])} · ${fmtShort(upcoming.date)} <span class="dim">(not counted as paid)</span></div>` : ''}
+      </div>`;
+  }
+
+  /* ---- Rent badge ---- */
+  renderRentStatus();
+
+  /* ---- Totals ---- */
+  const open = pays.filter(p => p.status !== 'Paid');
+  const month = paid.filter(p => periodOf(p.date) === ym);
+  const year = paid.filter(p => p.date.slice(0, 4) === y);
+  const rent = paid.filter(p => p.category === 'Rent');
+  const dog = paid.filter(p => p.category === 'Dog Sitting (Edgar)');
+  const other = paid.filter(p => p.category === 'Combined / Other');
+  const n = list => list.length + (list.length === 1 ? ' payment' : ' payments');
+  $('#stats').innerHTML = `
+    <div class="card stat total"><h2>Total paid (all-time)</h2><div class="val num">${money(sum(paid))}</div>
+      <div class="foot dim tiny">${n(paid)}${open.length ? ` · ${money(sum(open))} pending/scheduled` : ''}</div></div>
+    <div class="card stat"><h2>This month</h2><div class="val num">${money(sum(month))}</div><div class="foot dim tiny">${MONTHS[Number(ym.slice(5)) - 1]} · ${n(month)}</div></div>
+    <div class="card stat"><h2>This year</h2><div class="val num">${money(sum(year))}</div><div class="foot dim tiny">${y} · ${n(year)}</div></div>
+    <div class="card stat rent"><h2>Rent total</h2><div class="val num">${money(sum(rent))}</div><div class="foot dim tiny">${n(rent)}</div></div>
+    <div class="card stat dog"><h2>Dog Sitting (Edgar)</h2><div class="val num">${money(sum(dog))}</div>
+      <div class="foot dim tiny">${n(dog)}${other.length ? ` · Other: ${money(sum(other))}` : ''}</div></div>`;
+
+  /* ---- Backup nudge ---- */
+  const banner = $('#backupBanner');
+  const stale = !state.lastBackupAt || (Date.now() - state.lastBackupAt) > 30 * 86400000;
+  banner.innerHTML = pays.length >= 3 && stale
+    ? `<div class="banner small"><span>💾 ${state.lastBackupAt ? 'Your last backup was ' + Math.floor((Date.now() - state.lastBackupAt) / 86400000) + ' days ago.' : 'You haven’t exported a backup yet.'} Your history lives only in this browser.</span><span class="spacer"></span><button class="btn btn-sm btn-primary" data-action="export-json" type="button">Export backup</button></div>`
+    : '';
+}
+
+function renderRentStatus() {
+  const s = state.settings;
+  const el = $('#rentStatus');
+  const today = todayISO();
+  if (!s.rentAmount) {
+    el.innerHTML = `<h2>Rent this month</h2>
+      <div class="badge-big tone-neutral">Not set up</div>
+      <p class="muted small">Add your standard monthly rent and due day to get a Paid / Due Soon / Unpaid badge here.</p>
+      <button class="btn btn-sm" data-action="goto-settings" type="button">Set rent amount</button>`;
+    return;
+  }
+  const rentPays = state.payments.filter(p => p.category === 'Rent' || (p.category === 'Combined / Other' && p.period));
+  const tally = period => {
+    const list = rentPays.filter(p => (p.period || defaultPeriod(p.date)) === period);
+    return {
+      paid: sum(list.filter(p => p.status === 'Paid')),
+      open: sum(list.filter(p => p.status !== 'Paid')),
+      openStatus: (list.find(p => p.status === 'Scheduled') ? 'Scheduled' : 'Pending'),
+      lastPaid: list.filter(p => p.status === 'Paid').sort(byNewest)[0]
+    };
+  };
+  const cur = periodOf(today), next = addMonths(cur, 1);
+  const c = tally(cur), nx = tally(next);
+  const curDue = dueDateOf(cur), dCur = daysBetween(today, curDue);
+  const monthName = MONTHS[Number(cur.slice(5)) - 1];
+  let tone, label, sub;
+
+  if (c.paid >= s.rentAmount) {
+    tone = 'ok'; label = '✓ Paid for ' + monthName;
+    sub = `${money(c.paid)} paid${c.lastPaid ? ' · last on ' + fmtShort(c.lastPaid.date) : ''}`;
+  } else if (c.paid + c.open >= s.rentAmount) {
+    tone = 'info'; label = c.openStatus + ' for ' + monthName;
+    sub = `${money(c.open)} ${c.openStatus.toLowerCase()}, not marked Paid yet${c.paid ? ' · ' + money(c.paid) + ' paid' : ''}`;
+  } else if (dCur < 0) {
+    tone = 'bad'; label = (c.paid ? 'Partial — ' : 'Unpaid — ') + monthName;
+    sub = `Was due ${fmtShort(curDue)} (${-dCur} day${dCur === -1 ? '' : 's'} ago)`;
+  } else if (dCur <= s.dueSoonDays) {
+    tone = 'warn'; label = 'Due Soon';
+    sub = `${monthName} rent due ${dCur === 0 ? '<b>today</b>' : 'in <b>' + dCur + ' day' + (dCur === 1 ? '' : 's') + '</b>'} (${fmtShort(curDue)})`;
+  } else {
+    tone = 'neutral'; label = 'Not due yet';
+    sub = `${monthName} rent due ${fmtShort(curDue)} (${relDays(curDue)})`;
+  }
+  const pct = Math.min(100, Math.round(c.paid / s.rentAmount * 100));
+  const remaining = Math.max(0, s.rentAmount - c.paid);
+
+  // Look-ahead: show next month once its due date is inside the warning/early window
+  const dNext = daysBetween(today, dueDateOf(next));
+  let nextHtml = '';
+  if (dNext <= Math.max(s.dueSoonDays, s.earlyDays)) {
+    const nName = MONTHS[Number(next.slice(5)) - 1];
+    let t;
+    if (nx.paid >= s.rentAmount) t = `<span class="chip st-Paid">✓ Paid</span> ${nName} rent already paid (${money(nx.paid)})`;
+    else if (nx.paid + nx.open >= s.rentAmount) t = `${statusChip(nx.openStatus)} ${nName} rent ${nx.openStatus.toLowerCase()}`;
+    else t = `<b>${nName}</b> rent due ${fmtShort(dueDateOf(next))} — ${dNext === 0 ? 'today' : 'in ' + dNext + ' day' + (dNext === 1 ? '' : 's')}${nx.paid ? ` · ${money(nx.paid)} paid so far` : ''}`;
+    nextHtml = `<div class="rent-next small">${t}</div>`;
+  }
+
+  el.innerHTML = `<h2>Rent · ${esc(periodLabel(cur, true))}</h2>
+    <div class="badge-big tone-${tone}">${label}</div>
+    <div class="muted small">${sub}</div>
+    <div class="progress" title="${pct}% of ${money(s.rentAmount)}"><i style="width:${pct}%"></i></div>
+    <div class="row small" style="margin-top:6px"><span class="num">${money(c.paid)} of ${money(s.rentAmount)}</span>
+      ${c.paid > s.rentAmount ? `<span class="chip st-Pending" title="More than one month of rent is counted for ${monthName} — check the Rent month on each payment">${money(c.paid - s.rentAmount)} over — double payment?</span>` : ''}<span class="spacer"></span>
+      ${remaining && c.paid < s.rentAmount ? `<button class="btn btn-sm" data-action="log-rent" type="button">Log ${money(remaining)} rent</button>` : ''}</div>
+    ${nextHtml}`;
+}
+
+function catChip(cat) { return `<span class="chip ${CAT_CLASS[cat] || ''}">${esc(CAT_SHORT[cat] || cat)}</span>`; }
+function statusChip(st) { return `<span class="chip st-${esc(st)}">${esc(st)}</span>`; }
+
+/* =====================================================================
+   5. LEDGER (search, filter, list)
+   ===================================================================== */
+function fillSelect(sel, options, current) {
+  sel.innerHTML = options.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('');
+  if (options.some(([v]) => v === current)) sel.value = current;
+}
+
+function renderFilterOptions() {
+  const years = new Set(state.payments.map(p => p.date.slice(0, 4)));
+  years.add(todayISO().slice(0, 4));
+  const ys = Array.from(years).sort().reverse();
+  fillSelect($('#fYear'), [['', 'All years'], ...ys.map(y => [y, y])], $('#fYear').value);
+  fillSelect($('#fMonth'), [['', 'All months'], ...MONTHS.map((m, i) => [pad(i + 1), m])], $('#fMonth').value);
+  fillSelect($('#fCat'), [['', 'All categories'], ...CATEGORIES.map(c => [c, c])], $('#fCat').value);
+  fillSelect($('#fMethod'), [['', 'All apps'], ...METHODS.map(m => [m, m])], $('#fMethod').value);
+  fillSelect($('#fStatus'), [['', 'All statuses'], ...STATUSES.map(s => [s, s])], $('#fStatus').value);
+}
+
+function filteredPayments() {
+  const q = $('#fSearch').value.trim().toLowerCase();
+  const y = $('#fYear').value, m = $('#fMonth').value, c = $('#fCat').value, me = $('#fMethod').value, st = $('#fStatus').value;
+  return state.payments.filter(p => {
+    if (y && p.date.slice(0, 4) !== y) return false;
+    if (m && p.date.slice(5, 7) !== m) return false;
+    if (c && p.category !== c) return false;
+    if (me && p.method !== me) return false;
+    if (st && p.status !== st) return false;
+    if (q) {
+      const hay = [p.notes, p.memo, p.category, p.method, p.status, p.extId, money(p.cents), (p.cents / 100).toFixed(2), fmtShort(p.date), p.date].join(' ').toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  }).sort(byNewest);
+}
+
+function renderLedger() {
+  const list = filteredPayments();
+  const paid = list.filter(p => p.status === 'Paid'), open = list.filter(p => p.status !== 'Paid');
+  const filtersOn = ['#fSearch', '#fYear', '#fMonth', '#fCat', '#fMethod', '#fStatus'].some(s => $(s).value);
+  $('#filterSummary').innerHTML = `
+    <span><b>${list.length}</b> ${list.length === 1 ? 'payment' : 'payments'}</span>
+    <span>Paid: <b class="num">${money(sum(paid))}</b></span>
+    ${open.length ? `<span>Pending/Scheduled: <b class="num">${money(sum(open))}</b></span>` : ''}
+    ${filtersOn ? `<button class="btn btn-sm btn-ghost" data-action="clear-filters" type="button">Clear filters</button>` : ''}
+    <span class="spacer"></span>
+    ${list.length ? `<button class="btn btn-sm" data-action="export-csv-filtered" type="button">Export these as CSV</button>` : ''}`;
+
+  if (!list.length) {
+    $('#ledger').innerHTML = `<div class="empty-state">${state.payments.length
+      ? 'No payments match these filters.'
+      : 'Your ledger is empty.<br><span class="small dim">Log a payment with the green button, or import a Chime / Cash App CSV from the Import tab.</span>'}</div>`;
+    return;
+  }
+  $('#ledger').innerHTML = list.map(p => `
+    <button class="txn" data-action="edit" data-id="${esc(p.id)}" type="button">
+      <div class="c-date"><div class="d1">${fmtShort(p.date)}</div><div class="dim tiny">${relDays(p.date)}</div></div>
+      <div class="c-amt amt num">${money(p.cents)}</div>
+      <div class="notes">
+        <div>${p.notes ? esc(p.notes) : `<span class="dim">${p.category === 'Rent' && p.period ? periodLabel(p.period, true) + ' rent' : 'No notes'}</span>`}</div>
+        ${p.memo ? `<div class="dim tiny">${esc(p.memo)}</div>` : ''}
+      </div>
+      <div class="tags">${catChip(p.category)}${p.category === 'Rent' && p.period ? `<span class="chip">for ${periodLabel(p.period)}</span>` : ''}<span class="chip">${esc(p.method)}</span>${statusChip(p.status)}</div>
+      <div class="c-edit dim tiny">Edit</div>
+    </button>`).join('');
+}
+
+/* =====================================================================
+   6. PAYMENT MODAL (quick log + edit)
+   ===================================================================== */
+function buildSeg(container, name, options, labels) {
+  container.innerHTML = options.map(o => `<label><input type="radio" name="${name}" value="${esc(o)}"><span>${esc((labels && labels[o]) || o)}</span></label>`).join('');
+}
+
+function setRadio(name, value) {
+  const r = $$(`input[name="${name}"]`).find(i => i.value === value);
+  if (r) r.checked = true;
+}
+function getRadio(name) { const r = $(`input[name="${name}"]:checked`); return r ? r.value : ''; }
+
+function openPaymentModal(p, preset) {
+  const editing = !!p;
+  ui.periodTouched = editing && !!p.period;
+  $('#payTitle').textContent = editing ? 'Edit payment' : 'Log payment to Mexi';
+  $('#pId').value = editing ? p.id : '';
+  $('#pAmount').value = editing ? (p.cents / 100).toFixed(2) : (preset && preset.cents ? (preset.cents / 100).toFixed(2) : '');
+  $('#pDate').value = editing ? p.date : todayISO();
+  setRadio('pcat', editing ? p.category : (preset && preset.category) || 'Rent');
+  // Default method: the one used most recently, which is usually the right app
+  const lastMethod = (state.payments.slice().sort((a, b) => b.createdAt - a.createdAt)[0] || {}).method || state.settings.defaultMethod;
+  setRadio('pmethod', editing ? p.method : lastMethod);
+  fillSelect($('#pStatus'), STATUSES.map(s => [s, s]), editing ? p.status : 'Paid');
+  $('#pNotes').value = editing ? p.notes : '';
+  $('#pPeriod').value = editing && p.period ? p.period : defaultPeriod($('#pDate').value);
+  $('#pDelete').hidden = !editing;
+  $('#pSave').textContent = editing ? 'Save changes' : 'Save payment';
+  $('#pMeta').textContent = editing
+    ? `Source: ${p.source}${p.extId ? ' · ID ' + p.extId : ''}${p.memo ? ' · “' + p.memo + '”' : ''}`
+    : '';
+  renderPresets();
+  syncModal();
+  $('#payModal').hidden = false;
+  document.body.style.overflow = 'hidden';
+  setTimeout(() => { if (!editing) $('#pAmount').focus(); }, 50);
+}
+
+function closeModal() {
+  $('#payModal').hidden = true;
+  document.body.style.overflow = '';
+}
+
+function renderPresets() {
+  const s = state.settings, chips = [];
+  if (s.rentAmount) chips.push(`<button class="btn btn-sm" data-action="preset" data-cents="${s.rentAmount}" data-cat="Rent" type="button">Rent ${money(s.rentAmount)}</button>`);
+  if (s.dogPreset) chips.push(`<button class="btn btn-sm" data-action="preset" data-cents="${s.dogPreset}" data-cat="Dog Sitting (Edgar)" type="button">Dog sitting ${money(s.dogPreset)}</button>`);
+  // Repeat the most recent non-rent amount too, since dog-sitting amounts repeat
+  const lastDog = state.payments.filter(p => p.category === 'Dog Sitting (Edgar)').sort(byNewest)[0];
+  if (lastDog && lastDog.cents !== s.dogPreset) chips.push(`<button class="btn btn-sm" data-action="preset" data-cents="${lastDog.cents}" data-cat="Dog Sitting (Edgar)" type="button">Same as last sitting ${money(lastDog.cents)}</button>`);
+  $('#presets').innerHTML = chips.join('');
+}
+
+/** Show/hide the rent-month field and duplicate warning as the form changes. */
+function syncModal() {
+  const cat = getRadio('pcat');
+  $('#pPeriodWrap').hidden = cat === 'Dog Sitting (Edgar)';
+  if (!ui.periodTouched && $('#pDate').value) $('#pPeriod').value = defaultPeriod($('#pDate').value);
+
+  // Warn if a payment with the same amount exists within 3 days (likely a double log)
+  const cents = Math.abs(parseMoney($('#pAmount').value) || 0);
+  const date = $('#pDate').value, id = $('#pId').value;
+  const dup = cents && date && state.payments.find(p => p.id !== id && p.cents === cents && Math.abs(daysBetween(p.date, date)) <= 3);
+  $('#pDupWarn').innerHTML = dup
+    ? `<div class="dup-warn">Heads up: you already logged <b>${money(dup.cents)}</b> (${esc(CAT_SHORT[dup.category])}, ${dup.status}) on <b>${fmtShort(dup.date)}</b>. Make sure this isn’t a repeat.</div>`
+    : '';
+}
+
+function submitPayment(e) {
+  e.preventDefault();
+  const cents = parseMoney($('#pAmount').value);
+  if (!cents) { toast('Enter an amount', { error: true }); $('#pAmount').focus(); return; }
+  const date = $('#pDate').value;
+  if (!date) { toast('Pick a date', { error: true }); return; }
+  const category = getRadio('pcat') || 'Rent';
+  const id = $('#pId').value;
+  const base = id ? state.payments.find(p => p.id === id) : null;
+  const rec = normalizePayment({
+    ...(base || { source: 'manual', createdAt: Date.now() }),
+    id: id || uid(),
+    date,
+    cents: Math.abs(cents),
+    category,
+    method: getRadio('pmethod') || 'Other',
+    status: $('#pStatus').value,
+    notes: $('#pNotes').value.trim(),
+    period: category === 'Dog Sitting (Edgar)' ? '' : $('#pPeriod').value,
+    updatedAt: Date.now()
+  });
+  if (base) Object.assign(base, rec); else state.payments.push(rec);
+  save();
+  closeModal();
+  renderAll();
+  toast(base ? 'Payment updated' : `Logged ${money(rec.cents)} · ${CAT_SHORT[rec.category]}`);
+}
+
+function deletePayment(id) {
+  const idx = state.payments.findIndex(p => p.id === id);
+  if (idx < 0) return;
+  const [removed] = state.payments.splice(idx, 1);
+  save();
+  closeModal();
+  renderAll();
+  toast(`Deleted ${money(removed.cents)} payment`, {
+    ms: 7000,
+    action: { label: 'Undo', run: () => { state.payments.push(removed); save(); renderAll(); } }
+  });
+}
+
+/* =====================================================================
+   7. STATEMENT IMPORTER — CSV upload + Quick Paste
+   ===================================================================== */
+
+/** RFC-4180-ish CSV parser: quoted fields, escaped quotes, CRLF, BOM. */
+function parseCSV(text) {
+  text = String(text).replace(/^﻿/, '');
+  const rows = []; let row = [], field = '', inQ = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQ) {
+      if (ch === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else inQ = false; }
+      else field += ch;
+    } else if (ch === '"') inQ = true;
+    else if (ch === ',') { row.push(field); field = ''; }
+    else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(field); rows.push(row); row = []; field = '';
+    } else field += ch;
+  }
+  if (field !== '' || row.length) { row.push(field); rows.push(row); }
+  return rows.filter(r => r.some(c => String(c).trim() !== ''));
+}
+
+function toCSV(rows) {
+  return rows.map(r => r.map(v => {
+    const s = String(v == null ? '' : v);
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }).join(',')).join('\r\n');
+}
+
+/**
+ * Normalize a date found in a statement to 'YYYY-MM-DD'.
+ * Accepts 2026-12-01, 2026-12-01 14:32:10 EST, 12/01/2026, 12/1/26, Dec 1, 2026,
+ * December 1 2026, and "Dec 1" (year inferred so the date isn't in the future).
+ */
+function normalizeDate(v) {
+  if (!v) return null;
+  const s = String(v).trim();
+  let m;
+  if ((m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/))) return validYMD(+m[1], +m[2], +m[3]);
+  if ((m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/))) {
+    let y = +m[3]; if (y < 100) y += 2000;
+    return validYMD(y, +m[1], +m[2]);
+  }
+  if ((m = s.match(/\b([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?\b/))) {
+    const mi = MON3.findIndex(x => x.toLowerCase() === m[1].slice(0, 3).toLowerCase());
+    if (mi >= 0) {
+      if (m[3]) return validYMD(+m[3], mi + 1, +m[2]);
+      const t = new Date(); let y = t.getFullYear();
+      const guess = validYMD(y, mi + 1, +m[2]);
+      if (guess && daysBetween(todayISO(), guess) > 1) return validYMD(y - 1, mi + 1, +m[2]);
+      return guess;
+    }
+  }
+  return null;
+}
+function validYMD(y, m, d) {
+  if (!(y > 1990 && y < 2100 && m >= 1 && m <= 12 && d >= 1 && d <= daysInMonth(y, m))) return null;
+  return y + '-' + pad(m) + '-' + pad(d);
+}
+
+/** Build a whole-word, case-insensitive matcher for the configured aliases. */
+function aliasMatcher() {
+  const parts = state.settings.aliases
+    .map(a => a.trim().replace(/^\$/, ''))
+    .filter(Boolean)
+    .map(a => a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'));
+  if (!parts.length) return () => false;
+  const re = new RegExp('(^|[^a-z0-9])\\$?(' + parts.join('|') + ')(?![a-z0-9])', 'i');
+  return text => re.test(String(text || ''));
+}
+
+const hnorm = h => String(h || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+/** Find a column by exact normalized header name first, then by partial match. */
+function findCol(headers, exact, partial) {
+  for (const c of exact) { const i = headers.indexOf(c); if (i >= 0) return i; }
+  for (const c of (partial || [])) { const i = headers.findIndex(h => h.includes(c)); if (i >= 0) return i; }
+  return -1;
+}
+
+/** Locate the header row (some exports have title lines above it) and map its columns. */
+function mapColumns(rows) {
+  for (let r = 0; r < Math.min(rows.length, 15); r++) {
+    const h = rows[r].map(hnorm);
+    const date = findCol(h, ['date', 'transactiondate', 'posteddate', 'postingdate', 'datetime', 'transdate'], ['date']);
+    const amount = findCol(h, ['amount', 'transactionamount', 'amountusd', 'netamount', 'total'], ['amount']);
+    const debit = findCol(h, ['debit', 'debits', 'withdrawal', 'withdrawals', 'moneyout', 'debitamount']);
+    const credit = findCol(h, ['credit', 'credits', 'deposit', 'deposits', 'moneyin', 'creditamount']);
+    if (date >= 0 && (amount >= 0 || debit >= 0)) {
+      return {
+        headerRow: r, headers: h, raw: rows[r],
+        date, amount, debit, credit,
+        id: findCol(h, ['transactionid', 'id', 'referenceid', 'reference', 'referencenumber', 'confirmationnumber', 'txnid', 'transactionnumber']),
+        type: findCol(h, ['transactiontype', 'type', 'category']),
+        status: findCol(h, ['status', 'transactionstatus']),
+        notes: findCol(h, ['notes', 'note', 'memo', 'message']),
+        name: findCol(h, ['nameofsenderreceiver', 'name', 'recipient', 'payee', 'counterparty', 'merchant', 'to']),
+        desc: findCol(h, ['description', 'transactiondescription', 'details', 'originaldescription'], ['description'])
+      };
+    }
+  }
+  return null;
+}
+
+/** Decide whether a CSV is Chime, Cash App, or something else. */
+function detectSource(cols, filename) {
+  const h = cols.headers, f = String(filename || '').toLowerCase();
+  const has = n => h.includes(n);
+  if (has('nameofsenderreceiver') || (has('transactionid') && (has('assettype') || has('netamount') && has('fee'))) || /cash\s*app|cashapp/.test(f)) return 'cashapp';
+  if (/chime/.test(f) || (has('description') && (has('settlementdate') || has('transactiontype') || has('netamount')))) return 'chime';
+  return 'generic';
+}
+
+const SOURCE_METHOD = { chime: 'Chime', cashapp: 'Cash App' };
+const SOURCE_LABEL = { chime: 'Chime', cashapp: 'Cash App', generic: 'Generic CSV', paste: 'Pasted text' };
+
+/** Turn CSV rows into normalized candidate payments + stats. */
+function candidatesFromCSV(rows, filename, forced) {
+  const cols = mapColumns(rows);
+  if (!cols) return null;
+  const source = forced !== 'auto' ? forced : detectSource(cols, filename);
+  const matches = aliasMatcher();
+  const stats = { source, rows: 0, matched: 0, incoming: 0, failed: 0, badRows: 0 };
+  const out = [];
+  const cell = (r, i) => (i >= 0 && r[i] != null ? String(r[i]).trim() : '');
+  // If any amount in the file is negative, amounts are signed and the sign alone
+  // decides direction. Only all-positive files fall back to reading the type text.
+  const signed = cols.debit >= 0 || rows.slice(cols.headerRow + 1).some(r => (parseMoney(cell(r, cols.amount)) || 0) < 0);
+  for (let r = cols.headerRow + 1; r < rows.length; r++) {
+    const row = rows[r];
+    stats.rows++;
+    const text = row.join(' ');
+    if (!matches(text)) continue;
+    stats.matched++;
+    const date = normalizeDate(cell(row, cols.date));
+    let cents = cols.amount >= 0 ? parseMoney(cell(row, cols.amount)) : null;
+    if (cents == null && cols.debit >= 0) {
+      const d = parseMoney(cell(row, cols.debit)), c = parseMoney(cell(row, cols.credit));
+      cents = d ? -Math.abs(d) : (c ? Math.abs(c) : null);
+    }
+    if (!date || !cents) { stats.badRows++; continue; }
+    const type = cell(row, cols.type), status = cell(row, cols.status);
+    // Outgoing = negative amount; in unsigned files, a type/description saying money left the account
+    const words = type + ' ' + cell(row, cols.desc);
+    const outgoing = signed
+      ? cents < 0
+      : (/sent|debit|withdraw|payment to|transfer to|purchase|\bto\b/i.test(words) && !/received|deposit|credit|refund|\bfrom\b/i.test(words));
+    if (!outgoing) { stats.incoming++; continue; }
+    if (/fail|declin|cancel|reject|revers|refund/i.test(status)) { stats.failed++; continue; }
+    const descParts = [cell(row, cols.name), cell(row, cols.desc), cols.notes !== cols.desc ? cell(row, cols.notes) : '', type]
+      .filter((v, i, a) => v && a.indexOf(v) === i);
+    out.push({
+      date,
+      cents: Math.abs(cents),
+      memo: descParts.join(' · ') || text.slice(0, 120),
+      note: cell(row, cols.notes),
+      status: /pend|process|sched/i.test(status) ? 'Pending' : 'Paid',
+      rawId: cell(row, cols.id),
+      method: SOURCE_METHOD[source] || null,
+      source
+    });
+  }
+  return { out, stats };
+}
+
+/**
+ * Quick Paste for free-form text copied from an app's activity list.
+ * For each line that mentions an alias, look at that line plus the next few
+ * for an amount ($ required) and a date; fall back to a date on the line(s)
+ * just above (activity lists are often grouped under a date header).
+ */
+function candidatesFromText(text, forced) {
+  const lines = String(text).split(/\r?\n/).map(l => l.trim());
+  const matches = aliasMatcher();
+  const stats = { source: 'paste', rows: lines.filter(Boolean).length, matched: 0, incoming: 0, failed: 0, badRows: 0 };
+  const out = [];
+  const amtRe = /([-−+]?)\s*\$\s?(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)/;
+  let lastDateSeen = null;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const lineDate = findDateIn(line);
+    if (!matches(line)) { if (lineDate) lastDateSeen = lineDate; continue; }
+    stats.matched++;
+    const win = [line, lines[i + 1] || '', lines[i + 2] || '', lines[i + 3] || ''];
+    let amt = null, sign = '';
+    for (const w of win) { const m = w.match(amtRe); if (m) { amt = parseMoney(m[2]); sign = m[1]; break; } }
+    let date = lineDate;
+    if (!date) for (const w of win.slice(1)) { if ((date = findDateIn(w))) break; }
+    if (!date) date = lastDateSeen;
+    if (!amt) { stats.badRows++; continue; }
+    const ctx = win.slice(0, 2).join(' ');
+    if (sign === '+' || /\b(received|deposit|refund|from)\b/i.test(ctx) && !/\b(sent|to|paid)\b/i.test(ctx)) { stats.incoming++; continue; }
+    if (/\b(failed|declined|canceled|cancelled)\b/i.test(ctx)) { stats.failed++; continue; }
+    let method = forced !== 'auto' ? (SOURCE_METHOD[forced] || null) : null;
+    if (!method) method = /cash\s*app|\$[a-z]/i.test(ctx) ? 'Cash App' : /chime|pay anyone/i.test(ctx) ? 'Chime' : state.settings.defaultMethod;
+    out.push({ date: date || todayISO(), dateGuessed: !date, cents: Math.abs(amt), memo: line.slice(0, 160), note: '', status: /pending/i.test(ctx) ? 'Pending' : 'Paid', rawId: '', method, source: 'paste' });
+  }
+  return { out, stats };
+}
+function findDateIn(s) {
+  const m = s.match(/\b\d{4}-\d{1,2}-\d{1,2}\b|\b\d{1,2}\/\d{1,2}\/\d{2,4}\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?\b/i);
+  return m ? normalizeDate(m[0]) : null;
+}
+
+/** Category suggestion: keywords first, then the dollar-amount rule. */
+function suggestCategory(c) {
+  const t = (c.memo + ' ' + (c.note || '')).toLowerCase();
+  if (/\brent\b/.test(t)) return 'Rent';
+  if (/\b(dog|edgar|sit|sitting|sitter|walk)\b/.test(t)) return 'Dog Sitting (Edgar)';
+  if (state.settings.autoTag) return c.cents >= state.settings.rentThreshold ? 'Rent' : 'Dog Sitting (Edgar)';
+  return '';
+}
+
+/**
+ * Give every candidate a stable dedupe key. Bank IDs are used when present;
+ * otherwise a fingerprint of date + amount + description, numbered so two
+ * identical payments on the same day in one file stay distinct.
+ */
+function assignExtIds(cands) {
+  const seen = {};
+  for (const c of cands) {
+    if (c.rawId) { c.extId = c.source + ':' + c.rawId; continue; }
+    const fp = c.source + ':fp:' + c.date + '|' + c.cents + '|' + hash(c.memo.toLowerCase().replace(/\s+/g, ' '));
+    seen[fp] = (seen[fp] || 0) + 1;
+    c.extId = fp + '#' + seen[fp];
+  }
+}
+
+/** Dedupe candidates against the ledger, the ignore list and the queue; push the rest into the queue. */
+function enqueue(cands, stats) {
+  assignExtIds(cands);
+  const known = new Set(state.payments.map(p => p.extId).filter(Boolean));
+  const ignored = new Set(state.ignored);
+  const queued = new Set(state.queue.map(q => q.extId));
+  const claimed = new Set(); // manual entries already offered as a possible match this run
+  let added = 0, already = 0, skippedIgnored = 0, inQueue = 0, possible = 0;
+  for (const c of cands) {
+    if (known.has(c.extId)) { already++; continue; }
+    if (ignored.has(c.extId)) { skippedIgnored++; continue; }
+    if (queued.has(c.extId)) { inQueue++; continue; }
+    // Possible duplicate: a manually logged payment (no bank ID yet) with the same amount within 3 days
+    const near = state.payments.find(p => !p.extId && !claimed.has(p.id) && p.cents === c.cents && Math.abs(daysBetween(p.date, c.date)) <= 3);
+    if (near) { claimed.add(near.id); possible++; }
+    const category = suggestCategory(c);
+    state.queue.push({
+      qid: uid(),
+      date: c.date, dateGuessed: !!c.dateGuessed, cents: c.cents,
+      memo: c.memo, notes: c.note || '', status: c.status,
+      method: c.method || 'Other', source: c.source, extId: c.extId,
+      category, period: category === 'Rent' ? defaultPeriod(c.date) : '',
+      dupOf: near ? near.id : null,
+      selected: !near
+    });
+    queued.add(c.extId);
+    added++;
+  }
+  save();
+  return { added, already, skippedIgnored, inQueue, possible, stats };
+}
+
+function reportImport(name, res) {
+  const s = res.stats;
+  const items = [
+    `${s.rows} row${s.rows === 1 ? '' : 's'} read · <b>${s.matched}</b> mention ${esc(state.settings.aliases.join(' / '))}`,
+    res.added ? `<b>${res.added}</b> new payment${res.added === 1 ? '' : 's'} added to the review queue below` : 'Nothing new to review',
+    res.already ? `${res.already} already in your ledger (skipped)` : '',
+    res.inQueue ? `${res.inQueue} already waiting in the queue` : '',
+    res.skippedIgnored ? `${res.skippedIgnored} you previously chose to skip` : '',
+    res.possible ? `<span style="color:var(--warn)">${res.possible} look like payments you logged by hand — review them</span>` : '',
+    s.incoming ? `${s.incoming} incoming (money from Mexi) ignored` : '',
+    s.failed ? `${s.failed} failed/canceled ignored` : '',
+    s.badRows ? `${s.badRows} matched row${s.badRows === 1 ? '' : 's'} had no readable date or amount` : ''
+  ].filter(Boolean);
+  const box = document.createElement('div');
+  box.className = 'import-report';
+  box.innerHTML = `<b>${esc(name)}</b> <span class="chip">${esc(SOURCE_LABEL[s.source] || s.source)}</span><ul>${items.map(i => '<li>' + i + '</li>').join('')}</ul>`;
+  $('#importReport').prepend(box);
+  while ($('#importReport').children.length > 4) $('#importReport').lastChild.remove();
+}
+
+function importText(text, name) {
+  const forced = $('#importSource').value;
+  const rows = parseCSV(text);
+  let parsed = rows.length > 1 ? candidatesFromCSV(rows, name, forced) : null;
+  if (!parsed) parsed = candidatesFromText(text, forced);
+  const res = enqueue(parsed.out, parsed.stats);
+  reportImport(name, res);
+  renderQueue();
+  return res;
+}
+
+function handleFiles(files) {
+  Array.from(files || []).forEach(file => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const res = importText(reader.result, file.name);
+      toast(res.added ? `${res.added} payment${res.added === 1 ? '' : 's'} ready to review` : `${file.name}: nothing new`);
+    };
+    reader.onerror = () => toast('Could not read ' + file.name, { error: true });
+    reader.readAsText(file);
+  });
+}
+
+/* ---- Review queue ---- */
+function renderQueue() {
+  const q = state.queue;
+  $('#queueBadge').innerHTML = q.length ? `<span class="count-badge">${q.length}</span>` : '';
+  const selCount = q.filter(i => i.selected).length;
+  $('#queueCount').textContent = q.length ? `${q.length} waiting · ${selCount} selected` : '';
+  $('#qAddBtn').textContent = `Add selected (${selCount})`;
+  $('#qAddBtn').disabled = !selCount;
+  if (!q.length) {
+    $('#queue').innerHTML = `<div class="empty-state small">No imported payments waiting.<br><span class="dim">Matches from a CSV or pasted text land here so you can tag them before they hit the ledger.</span></div>`;
+    return;
+  }
+  const catBtn = (it, cat, cls, label) =>
+    `<button class="btn q-cat ${it.category === cat ? 'on-' + cls : ''}" data-action="q-cat" data-qid="${it.qid}" data-cat="${esc(cat)}" type="button">${label}</button>`;
+  $('#queue').innerHTML = q.slice().sort((a, b) => b.date.localeCompare(a.date)).map(it => {
+    const dup = it.dupOf && state.payments.find(p => p.id === it.dupOf);
+    return `
+    <div class="q-item ${it.selected ? '' : 'unsel'} ${dup ? 'possible' : ''}">
+      <div class="q-top">
+        <input type="checkbox" data-action="q-select" data-qid="${it.qid}" ${it.selected ? 'checked' : ''} aria-label="Include">
+        <div><b>${fmtShort(it.date)}</b>${it.dateGuessed ? ' <span class="chip st-Pending" title="No date found in the pasted text">date?</span>' : ''}</div>
+        <div class="q-amt num">${money(it.cents)}</div>
+        <div class="q-desc" title="${esc(it.memo)}">${esc(it.memo)}</div>
+      </div>
+      ${dup ? `<div class="q-dup">⚠ Possible duplicate of your <b>${money(dup.cents)}</b> ${esc(CAT_SHORT[dup.category])} entry on <b>${fmtShort(dup.date)}</b>.
+          <button class="btn btn-sm" data-action="q-link" data-qid="${it.qid}" type="button">Same payment — link it</button>
+          <span class="dim tiny">or tick the box to add it anyway</span></div>` : ''}
+      <div class="q-controls">
+        <div class="q-cats">
+          ${catBtn(it, 'Rent', 'rent', 'Rent')}
+          ${catBtn(it, 'Dog Sitting (Edgar)', 'dog', 'Dog Sitting')}
+          ${catBtn(it, 'Combined / Other', 'other', 'Other')}
+        </div>
+        <select data-field="method" data-qid="${it.qid}" aria-label="Method">${METHODS.map(m => `<option ${m === it.method ? 'selected' : ''}>${m}</option>`).join('')}</select>
+        <select data-field="status" data-qid="${it.qid}" aria-label="Status">${STATUSES.map(s => `<option ${s === it.status ? 'selected' : ''}>${s}</option>`).join('')}</select>
+        <input class="q-note" type="text" data-field="notes" data-qid="${it.qid}" value="${esc(it.notes)}" placeholder="Notes (optional)" aria-label="Notes">
+        ${it.category === 'Dog Sitting (Edgar)' ? '<span></span>' : `<input type="month" data-field="period" data-qid="${it.qid}" value="${esc(it.period || defaultPeriod(it.date))}" aria-label="Rent month" title="Rent month this covers">`}
+        <button class="btn btn-sm btn-ghost" data-action="q-skip" data-qid="${it.qid}" type="button" title="Never suggest this transaction again">Skip</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+const qItem = qid => state.queue.find(i => i.qid === qid);
+
+function queueAdd() {
+  const sel = state.queue.filter(i => i.selected);
+  const untagged = sel.filter(i => !i.category);
+  if (untagged.length) { toast(`Pick Rent / Dog Sitting / Other for ${untagged.length} selected row${untagged.length === 1 ? '' : 's'} first`, { error: true }); return; }
+  for (const it of sel) {
+    state.payments.push(normalizePayment({
+      id: uid(), date: it.date, cents: it.cents, category: it.category, method: it.method,
+      status: it.status, notes: it.notes, period: it.category === 'Dog Sitting (Edgar)' ? '' : (it.period || defaultPeriod(it.date)),
+      source: it.source, extId: it.extId, memo: it.memo, createdAt: Date.now()
+    }));
+  }
+  state.queue = state.queue.filter(i => !i.selected);
+  save();
+  renderAll();
+  toast(`Added ${sel.length} payment${sel.length === 1 ? '' : 's'} (${money(sum(sel))}) to the ledger`);
+}
+
+function queueSkip(items) {
+  for (const it of items) if (!state.ignored.includes(it.extId)) state.ignored.push(it.extId);
+  const ids = new Set(items.map(i => i.qid));
+  state.queue = state.queue.filter(i => !ids.has(i.qid));
+  save();
+  renderQueue();
+  toast(`Skipped ${items.length} — they won't be suggested again`);
+}
+
+/** Attach the bank transaction ID to the matching hand-logged payment. */
+function queueLink(it) {
+  const p = state.payments.find(x => x.id === it.dupOf);
+  if (!p) return;
+  p.extId = it.extId;
+  if (!p.memo) p.memo = it.memo;
+  if (p.status !== 'Paid' && it.status === 'Paid') p.status = 'Paid';
+  p.updatedAt = Date.now();
+  state.queue = state.queue.filter(i => i.qid !== it.qid);
+  save();
+  renderAll();
+  toast('Linked to your existing entry — future imports will recognize it');
+}
+
+/* =====================================================================
+   8. SETTINGS & BACKUP
+   ===================================================================== */
+let draftAliases = [];
+
+function renderSettings() {
+  const s = state.settings;
+  $('#sRent').value = s.rentAmount ? (s.rentAmount / 100).toFixed(2) : '';
+  $('#sDueDay').value = s.rentDueDay;
+  $('#sDueSoon').value = s.dueSoonDays;
+  $('#sEarly').value = s.earlyDays;
+  $('#sAutoTag').checked = !!s.autoTag;
+  $('#sThreshold').value = (s.rentThreshold / 100).toFixed(2);
+  fillSelect($('#sDefMethod'), METHODS.map(m => [m, m]), s.defaultMethod);
+  $('#sDogPreset').value = s.dogPreset ? (s.dogPreset / 100).toFixed(2) : '';
+  draftAliases = s.aliases.slice();
+  renderAliases();
+  renderBackupInfo();
+}
+
+function renderAliases() {
+  $('#aliasList').innerHTML = draftAliases.length
+    ? draftAliases.map((a, i) => `<span class="chip">${esc(a)}<button type="button" data-action="rm-alias" data-i="${i}" aria-label="Remove ${esc(a)}">×</button></span>`).join('')
+    : '<span class="dim small">No aliases — imports will find nothing. Add at least one.</span>';
+}
+
+function renderBackupInfo() {
+  $('#backupInfo').textContent = `${state.payments.length} payments stored · ${state.ignored.length} skipped transaction IDs remembered · ` +
+    (state.lastBackupAt ? 'last backup ' + new Date(state.lastBackupAt).toLocaleString() : 'never backed up');
+}
+
+function saveSettings(e) {
+  e.preventDefault();
+  const pending = $('#sAliasInput').value.trim();
+  if (pending && !draftAliases.some(a => a.toLowerCase() === pending.toLowerCase())) draftAliases.push(pending);
+  $('#sAliasInput').value = '';
+  const int = (v, lo, hi, d) => { const n = parseInt(v, 10); return isNaN(n) ? d : Math.min(hi, Math.max(lo, n)); };
+  state.settings = {
+    ...state.settings,
+    rentAmount: Math.abs(parseMoney($('#sRent').value) || 0),
+    rentDueDay: int($('#sDueDay').value, 1, 31, 1),
+    dueSoonDays: int($('#sDueSoon').value, 0, 27, 5),
+    earlyDays: int($('#sEarly').value, 0, 27, 10),
+    autoTag: $('#sAutoTag').checked,
+    rentThreshold: Math.abs(parseMoney($('#sThreshold').value) || 0),
+    defaultMethod: $('#sDefMethod').value,
+    dogPreset: Math.abs(parseMoney($('#sDogPreset').value) || 0),
+    aliases: draftAliases.slice()
+  };
+  save();
+  renderAll();
+  renderSettings();
+  toast('Settings saved');
+}
+
+function exportJSON() {
+  const payload = { app: 'mexi-payments', exportedAt: new Date().toISOString(), ...state };
+  download(`mexi-payments-backup-${todayISO()}.json`, JSON.stringify(payload, null, 2), 'application/json');
+  state.lastBackupAt = Date.now();
+  save();
+  renderDashboard();
+  renderBackupInfo();
+  toast('Backup downloaded — keep it somewhere safe (email it to yourself, Drive, etc.)');
+}
+
+const CSV_HEADERS = ['Date', 'Amount', 'Category', 'Payment Method', 'Status', 'Notes', 'Rent Month', 'Source', 'Transaction ID', 'Statement Memo', 'Record ID'];
+function exportCSV(list, label) {
+  const rows = [CSV_HEADERS, ...list.slice().sort(byNewest).map(p => [
+    p.date, (p.cents / 100).toFixed(2), p.category, p.method, p.status, p.notes, p.period, p.source, p.extId, p.memo, p.id
+  ])];
+  download(`mexi-payments-${label}-${todayISO()}.csv`, toCSV(rows), 'text/csv');
+  if (label === 'all') { state.lastBackupAt = Date.now(); save(); renderDashboard(); renderBackupInfo(); }
+  toast(`Exported ${list.length} payment${list.length === 1 ? '' : 's'}`);
+}
+
+/** Read a backup file (our JSON, or a CSV exported by this app). */
+function readBackup(text) {
+  const t = text.trim();
+  if (t.startsWith('{') || t.startsWith('[')) {
+    const data = JSON.parse(t);
+    const payments = Array.isArray(data) ? data : data.payments;
+    if (!Array.isArray(payments)) throw new Error('No payments found in this JSON file');
+    return { payments: payments.map(normalizePayment).filter(Boolean), settings: data.settings, ignored: data.ignored, queue: data.queue };
+  }
+  const rows = parseCSV(t);
+  const h = (rows[0] || []).map(hnorm);
+  const col = name => h.indexOf(hnorm(name));
+  if (col('Date') < 0 || col('Amount') < 0 || col('Category') < 0) throw new Error('This CSV is not a Mexi Payments export. Use the Import / Sync tab for bank statements.');
+  const get = (r, n) => { const i = col(n); return i >= 0 ? r[i] : ''; };
+  const payments = rows.slice(1).map(r => normalizePayment({
+    id: get(r, 'Record ID') || undefined, date: get(r, 'Date'), amount: get(r, 'Amount'), category: get(r, 'Category'),
+    method: get(r, 'Payment Method'), status: get(r, 'Status'), notes: get(r, 'Notes'), period: get(r, 'Rent Month'),
+    source: get(r, 'Source') || 'backup', extId: get(r, 'Transaction ID'), memo: get(r, 'Statement Memo')
+  })).filter(Boolean);
+  return { payments };
+}
+
+function applyBackup(text, mode) {
+  let b;
+  try { b = readBackup(text); } catch (e) { toast('Import failed: ' + e.message, { error: true, ms: 7000 }); return; }
+  if (mode === 'replace') {
+    if (!confirm(`Replace ALL ${state.payments.length} current payments with the ${b.payments.length} in this backup? This cannot be undone.`)) return;
+    state.payments = b.payments;
+    if (b.settings) state.settings = { ...DEFAULT_SETTINGS, ...b.settings };
+    state.ignored = Array.isArray(b.ignored) ? b.ignored : [];
+    state.queue = Array.isArray(b.queue) ? b.queue : [];
+    save(); renderAll(); renderSettings();
+    toast(`Restored ${b.payments.length} payments`);
+    return;
+  }
+  // Merge: skip records whose id or bank transaction id we already have, or exact date+amount+category twins
+  const ids = new Set(state.payments.map(p => p.id));
+  const ext = new Set(state.payments.map(p => p.extId).filter(Boolean));
+  const twins = new Set(state.payments.map(p => p.date + '|' + p.cents + '|' + p.category));
+  let added = 0, skipped = 0;
+  for (const p of b.payments) {
+    if (ids.has(p.id) || (p.extId && ext.has(p.extId)) || twins.has(p.date + '|' + p.cents + '|' + p.category)) { skipped++; continue; }
+    state.payments.push(p); ids.add(p.id); if (p.extId) ext.add(p.extId); twins.add(p.date + '|' + p.cents + '|' + p.category);
+    added++;
+  }
+  if (Array.isArray(b.ignored)) for (const x of b.ignored) if (!state.ignored.includes(x)) state.ignored.push(x);
+  save(); renderAll(); renderSettings();
+  toast(`Merged: ${added} added, ${skipped} already present`);
+}
+
+function wipeAll() {
+  const answer = prompt(`This permanently deletes all ${state.payments.length} payments and settings from this browser.\n\nExport a backup first! Type DELETE to confirm.`);
+  if (answer !== 'DELETE') { if (answer !== null) toast('Not deleted — you must type DELETE'); return; }
+  state = blankState();
+  save(); renderAll(); renderSettings();
+  toast('All data deleted');
+}
+
+/* =====================================================================
+   9. WIRING & BOOT
+   ===================================================================== */
+function renderAll() {
+  renderDashboard();
+  renderFilterOptions();
+  renderLedger();
+  renderQueue();
+}
+
+function showTab(name) {
+  ui.tab = name;
+  $$('.tab').forEach(t => t.setAttribute('aria-selected', String(t.dataset.tab === name)));
+  ['ledger', 'import', 'settings'].forEach(n => { $('#tab-' + n).hidden = n !== name; });
+  if (name === 'settings') renderSettings();
+}
+
+// One delegated click handler for every [data-action] button
+document.addEventListener('click', e => {
+  const tab = e.target.closest('.tab');
+  if (tab) { showTab(tab.dataset.tab); return; }
+  const el = e.target.closest('[data-action]');
+  if (!el) {
+    if (e.target === $('#payModal')) closeModal(); // click on the dimmed backdrop
+    return;
+  }
+  const a = el.dataset.action;
+  const it = el.dataset.qid ? qItem(el.dataset.qid) : null;
+  switch (a) {
+    case 'open-log': openPaymentModal(null); break;
+    case 'log-rent': {
+      const s = state.settings, cur = periodOf(todayISO());
+      const paid = sum(state.payments.filter(p => p.category === 'Rent' && p.status === 'Paid' && (p.period || defaultPeriod(p.date)) === cur));
+      openPaymentModal(null, { cents: Math.max(0, s.rentAmount - paid), category: 'Rent' });
+      break;
+    }
+    case 'close-modal': closeModal(); break;
+    case 'edit': { const p = state.payments.find(x => x.id === el.dataset.id); if (p) openPaymentModal(p); break; }
+    case 'delete-payment': deletePayment($('#pId').value); break;
+    case 'preset':
+      $('#pAmount').value = (Number(el.dataset.cents) / 100).toFixed(2);
+      setRadio('pcat', el.dataset.cat);
+      syncModal();
+      break;
+    case 'goto-settings': showTab('settings'); $('#tab-settings').scrollIntoView({ behavior: 'smooth' }); setTimeout(() => $('#sRent').focus(), 300); break;
+    case 'clear-filters':
+      ['#fSearch', '#fYear', '#fMonth', '#fCat', '#fMethod', '#fStatus'].forEach(s => { $(s).value = ''; });
+      renderLedger();
+      break;
+    case 'export-json': exportJSON(); break;
+    case 'export-csv': exportCSV(state.payments, 'all'); break;
+    case 'export-csv-filtered': exportCSV(filteredPayments(), 'filtered'); break;
+    case 'import-merge': ui.backupMode = 'merge'; $('#backupInput').click(); break;
+    case 'import-replace': ui.backupMode = 'replace'; $('#backupInput').click(); break;
+    case 'wipe': wipeAll(); break;
+    case 'add-alias': {
+      const v = $('#sAliasInput').value.trim();
+      if (v && !draftAliases.some(x => x.toLowerCase() === v.toLowerCase())) draftAliases.push(v);
+      $('#sAliasInput').value = '';
+      renderAliases();
+      break;
+    }
+    case 'rm-alias': draftAliases.splice(Number(el.dataset.i), 1); renderAliases(); break;
+    case 'reset-settings': renderSettings(); break;
+    case 'parse-paste': {
+      const text = $('#pasteBox').value;
+      if (!text.trim()) { toast('Paste something first', { error: true }); break; }
+      const res = importText(text, 'Quick Paste');
+      toast(res.added ? `${res.added} payment${res.added === 1 ? '' : 's'} ready to review` : 'No new payments found');
+      break;
+    }
+    case 'clear-paste': $('#pasteBox').value = ''; break;
+    case 'q-select': if (it) { it.selected = el.checked; save(); renderQueue(); } break;
+    case 'q-cat':
+      if (it) {
+        it.category = el.dataset.cat;
+        if (it.category !== 'Dog Sitting (Edgar)' && !it.period) it.period = defaultPeriod(it.date);
+        it.selected = true;
+        save(); renderQueue();
+      }
+      break;
+    case 'q-all-cat': state.queue.forEach(i => { if (i.selected) i.category = el.dataset.cat; }); save(); renderQueue(); break;
+    case 'q-autotag': state.queue.forEach(i => { const c = suggestCategory(i); if (c) i.category = c; }); save(); renderQueue(); toast('Auto-tag rules applied'); break;
+    case 'q-skip': if (it) queueSkip([it]); break;
+    case 'q-skip-selected': { const s = state.queue.filter(i => i.selected); if (s.length) queueSkip(s); break; }
+    case 'q-link': if (it) queueLink(it); break;
+    case 'q-clear':
+      if (state.queue.length && confirm('Remove everything from the review queue? (They will show up again if you re-import the file.)')) {
+        state.queue = []; save(); renderQueue();
+      }
+      break;
+    case 'q-add': queueAdd(); break;
+  }
+});
+
+// Queue field edits (method / status / notes / rent month)
+document.addEventListener('change', e => {
+  const f = e.target.dataset && e.target.dataset.field;
+  if (!f) return;
+  const it = qItem(e.target.dataset.qid);
+  if (!it) return;
+  it[f] = e.target.value;
+  save();
+});
+
+// Payment modal
+$('#payForm').addEventListener('submit', submitPayment);
+$('#payForm').addEventListener('input', e => {
+  if (e.target.id === 'pPeriod') ui.periodTouched = true;
+  syncModal();
+});
+$('#payForm').addEventListener('change', syncModal);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#payModal').hidden) closeModal(); });
+
+// Ledger filters
+['#fSearch'].forEach(s => $(s).addEventListener('input', renderLedger));
+['#fYear', '#fMonth', '#fCat', '#fMethod', '#fStatus'].forEach(s => $(s).addEventListener('change', renderLedger));
+
+// CSV upload: click, keyboard, drag & drop
+$('#csvInput').addEventListener('change', e => { handleFiles(e.target.files); e.target.value = ''; });
+$('#dropZone').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#csvInput').click(); } });
+['dragenter', 'dragover'].forEach(ev => $('#dropZone').addEventListener(ev, e => { e.preventDefault(); $('#dropZone').classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => $('#dropZone').addEventListener(ev, e => { e.preventDefault(); $('#dropZone').classList.remove('over'); }));
+$('#dropZone').addEventListener('drop', e => handleFiles(e.dataTransfer.files));
+
+// Backup restore
+$('#backupInput').addEventListener('change', e => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  const r = new FileReader();
+  r.onload = () => applyBackup(r.result, ui.backupMode);
+  r.readAsText(file);
+});
+
+// Settings
+$('#settingsForm').addEventListener('submit', saveSettings);
+$('#sAliasInput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('[data-action="add-alias"]').click(); } });
+
+// Keep data in sync if the app is open in two tabs
+window.addEventListener('storage', e => { if (e.key === STORE_KEY) { state = load(); renderAll(); } });
+// Refresh "today"-based badges when the app comes back to the foreground (e.g. on a phone)
+document.addEventListener('visibilitychange', () => { if (!document.hidden) renderDashboard(); });
+
+// Boot: load saved data, build the static pickers once, then draw everything
+state = load();
+buildSeg($('#pCat'), 'pcat', CATEGORIES, { 'Dog Sitting (Edgar)': 'Dog Sitting (Edgar)', 'Combined / Other': 'Combined / Other' });
+buildSeg($('#pMethod'), 'pmethod', METHODS);
+
+renderAll();
+</script>
+</body>
+</html>
