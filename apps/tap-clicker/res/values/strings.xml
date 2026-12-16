@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="service_desc">Taps one spot on the screen over and over. It reads nothing on screen; it only sends taps while you have it running.</string>
+</resources>
