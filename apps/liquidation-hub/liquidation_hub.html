@@ -1,0 +1,1662 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1216">
+<title>Liquidation Hub — Asset Recovery Console</title>
+<style>
+/* =========================================================
+   1. TOKENS
+   ========================================================= */
+:root{
+  --bg:#0d1014; --bg2:#11151a; --panel:#161b21; --panel2:#1b2129; --panel3:#212933;
+  --line:#28313b; --line2:#36414d; --text:#e8eef4; --muted:#8d9aa7; --dim:#5d6a77;
+  --amber:#f5a524; --a:#38bdf8; --b:#a3e635; --c:#fb923c; --hold:#94a3b8;
+  --ok:#22c55e; --warn:#facc15; --bad:#f43f5e;
+  --mono:ui-monospace,"SFMono-Regular","Cascadia Mono","Roboto Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --r:8px; --r2:12px;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0; background:var(--bg); color:var(--text); font:15px/1.45 var(--sans);
+  background-image:
+    linear-gradient(rgba(255,255,255,.018) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(255,255,255,.018) 1px,transparent 1px);
+  background-size:28px 28px;
+  padding-bottom:env(safe-area-inset-bottom);
+}
+.mono{font-family:var(--mono)}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--a)}
+
+/* =========================================================
+   2. HEADER / TOOLBAR / STATUS
+   ========================================================= */
+.hdr{border-bottom:1px solid var(--line);background:linear-gradient(180deg,#141a21,#0f1318);padding:18px 20px 16px}
+.hdr-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.tag{font:700 11px/1 var(--mono);letter-spacing:.12em;color:#111;background:var(--amber);padding:5px 7px;border-radius:4px}
+.hdr h1{margin:0;font-size:20px;letter-spacing:.02em}
+.hdr .sub{font:12px var(--mono);color:var(--muted);letter-spacing:.08em;text-transform:uppercase}
+.purpose{margin:14px 0 0;padding:12px 14px;border:1px solid var(--line2);border-left:3px solid var(--amber);
+  border-radius:var(--r);background:rgba(245,165,36,.05);font-size:14.5px;color:#f1f5f9}
+.purpose-label{display:block;font:700 10.5px/1 var(--mono);letter-spacing:.16em;color:var(--amber);margin-bottom:7px}
+
+.toolbar{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:8px;align-items:center;
+  padding:10px 20px;background:rgba(13,16,20,.94);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+.toolbar .grp{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.toolbar .sep{width:1px;height:24px;background:var(--line2);margin:0 4px}
+.toolbar select{min-width:210px;max-width:320px}
+.statusbar{display:flex;flex-wrap:wrap;gap:6px 18px;padding:8px 20px;border-bottom:1px solid var(--line);
+  font:12px var(--mono);color:var(--muted);background:var(--bg2)}
+.statusbar b{color:var(--text);font-weight:600}
+.statusbar .trk{padding:1px 7px;border-radius:4px;font-weight:700;color:#111}
+
+/* =========================================================
+   3. CONTROLS
+   ========================================================= */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:6px 12px;
+  border:1px solid var(--line2);border-radius:var(--r);background:var(--panel2);cursor:pointer;
+  font-size:13.5px;font-weight:600;white-space:nowrap;transition:background .15s,border-color .15s,transform .05s}
+.btn:hover{background:var(--panel3);border-color:#4a5764}
+.btn:active{transform:translateY(1px)}
+.btn.sm{min-height:30px;padding:3px 9px;font-size:12.5px}
+.btn.primary{background:var(--amber);border-color:var(--amber);color:#16120a}
+.btn.primary:hover{background:#ffb83f}
+.btn.danger{border-color:#5b2532;color:#fda4af}
+.btn.danger:hover{background:#2a1419}
+.btn.ghost{background:transparent}
+.btn.pivot{border-style:dashed}
+.btn.pivot.alert{border-color:var(--bad);color:#fecdd3;background:rgba(244,63,94,.1);border-style:solid}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+
+label.f{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--muted);font-weight:600;letter-spacing:.03em}
+input[type=text],input[type=number],input[type=date],input[type=datetime-local],input[type=tel],select,textarea{
+  width:100%;min-height:38px;padding:7px 10px;background:var(--bg2);border:1px solid var(--line2);
+  border-radius:var(--r);color:var(--text);font-size:15px;outline:none}
+textarea{min-height:76px;resize:vertical;line-height:1.45}
+input:focus,select:focus,textarea:focus{border-color:var(--amber);box-shadow:0 0 0 2px rgba(245,165,36,.18)}
+input.mono,textarea.mono{font-family:var(--mono);font-size:14px}
+input::placeholder,textarea::placeholder{color:var(--dim)}
+select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);
+  background-position:calc(100% - 15px) 55%,calc(100% - 10px) 55%;background-size:5px 5px;background-repeat:no-repeat;padding-right:28px}
+.money{position:relative}
+.money::before{content:"$";position:absolute;left:10px;top:50%;transform:translateY(-50%);font:14px var(--mono);color:var(--muted)}
+.money input{padding-left:22px;font-family:var(--mono)}
+
+.chk{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r);
+  background:var(--bg2);cursor:pointer;font-size:14px}
+.chk:hover{border-color:var(--line2)}
+.chk input[type=checkbox],.chk input[type=radio]{width:18px;height:18px;margin:1px 0 0;accent-color:var(--amber);flex:none}
+.chk.on{border-color:rgba(34,197,94,.45);background:rgba(34,197,94,.06)}
+.chk .t{flex:1;min-width:0}
+.chk small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.chk-row{display:grid;grid-template-columns:auto 1fr;gap:8px 10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg2)}
+.chk-row.on{border-color:rgba(34,197,94,.45);background:rgba(34,197,94,.06)}
+.chk-row input[type=checkbox]{width:18px;height:18px;accent-color:var(--amber);margin:0}
+.chk-row .lbl{font-size:13.5px;font-weight:600}
+.chk-row .full{grid-column:1/-1}
+.list{display:grid;gap:7px}
+
+.chips{display:flex;flex-wrap:wrap;gap:7px}
+.chip{min-height:32px;padding:5px 11px;border-radius:999px;border:1px solid var(--line2);background:var(--bg2);
+  cursor:pointer;font-size:13px;font-weight:600;color:var(--muted)}
+.chip:hover{color:var(--text)}
+.chip.on{background:rgba(244,63,94,.14);border-color:var(--bad);color:#fecdd3}
+.chip.on::before{content:"■ ";font-size:10px}
+.seg{display:flex;flex-wrap:wrap;gap:7px}
+.seg label{position:relative}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg span{display:inline-flex;min-height:34px;align-items:center;padding:5px 12px;border:1px solid var(--line2);border-radius:var(--r);
+  background:var(--bg2);cursor:pointer;font-size:13.5px;font-weight:600;color:var(--muted)}
+.seg input:checked+span{border-color:var(--c);color:#fff;background:rgba(251,146,60,.16)}
+.seg input:focus-visible+span{box-shadow:0 0 0 2px rgba(245,165,36,.4)}
+
+/* =========================================================
+   4. LAYOUT / PANELS
+   ========================================================= */
+main{display:grid;gap:18px;padding:18px 20px 40px;max-width:1500px;margin:0 auto;grid-template-columns:1fr}
+@media (min-width:1100px){
+  main{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr)}
+  #s3,#s4{grid-column:1/-1}
+}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r2);overflow:hidden;min-width:0}
+.panel-h{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--panel2);flex-wrap:wrap}
+.panel-h .num{font:700 12px var(--mono);color:var(--amber);border:1px solid rgba(245,165,36,.5);padding:2px 6px;border-radius:4px}
+.panel-h h2{margin:0;font-size:15px;letter-spacing:.06em;text-transform:uppercase}
+.panel-h .sp{flex:1}
+.panel-b{padding:16px}
+.grid{display:grid;gap:12px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.span2{grid-column:span 2}
+.span-all{grid-column:1/-1}
+@media (max-width:640px){
+  .g2,.g3{grid-template-columns:1fr}
+  .span2{grid-column:auto}
+  .hdr,.toolbar,.statusbar{padding-left:12px;padding-right:12px}
+  main{padding:12px 10px 40px;gap:12px}
+  .panel-b{padding:12px}
+  .toolbar select{min-width:0;flex:1 1 100%;max-width:none}
+  .toolbar .sep{display:none}
+  .toolbar .grp{flex:1 1 100%}
+  .toolbar .grp .btn{flex:1}
+}
+.sub-h{font:700 11px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:4px 0 8px}
+.note{font-size:12.5px;color:var(--muted)}
+.kv{display:flex;flex-wrap:wrap;gap:6px 14px;font:12.5px var(--mono);color:var(--muted)}
+.kv b{color:var(--text);font-weight:600}
+.spread{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:9px 11px;border:1px dashed var(--line2);border-radius:var(--r);font:13px var(--mono)}
+.pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font:700 11px var(--mono);letter-spacing:.06em}
+.pill.ok{background:rgba(34,197,94,.15);color:#86efac}
+.pill.bad{background:rgba(244,63,94,.15);color:#fda4af}
+.pill.mid{background:rgba(250,204,21,.13);color:#fde68a}
+.pill.n{background:var(--panel3);color:var(--muted)}
+
+/* =========================================================
+   5. FLOWCHART
+   ========================================================= */
+.flow{display:grid;grid-template-columns:minmax(0,1fr) 64px minmax(0,190px);row-gap:0;align-items:stretch}
+.fnode{border:1px solid var(--line2);border-radius:var(--r);background:var(--bg2);padding:12px;transition:opacity .2s,border-color .2s,box-shadow .2s}
+.fnode .q-step{font:700 11px var(--mono);letter-spacing:.12em;color:var(--muted)}
+.fnode .q{font-weight:700;margin:5px 0 8px;font-size:14.5px}
+.fnode .hint{font:12px var(--mono);color:var(--muted);margin-top:8px}
+.yn{display:flex;gap:6px}
+.yn button{flex:1;min-height:36px;border-radius:6px;border:1px solid var(--line2);background:var(--panel2);cursor:pointer;font:700 13px var(--mono);letter-spacing:.08em}
+.yn button.on.yes{background:rgba(34,197,94,.18);border-color:var(--ok);color:#bbf7d0}
+.yn button.on.no{background:rgba(244,63,94,.16);border-color:var(--bad);color:#fecdd3}
+.fnode.pending{border-color:var(--amber);box-shadow:0 0 0 2px rgba(245,165,36,.15)}
+.fnode.on{border-color:#6b7c8c}
+.fnode.off{opacity:.33}
+.fnode.off .yn button{pointer-events:none}
+.outcome{display:flex;flex-direction:column;justify-content:center;gap:4px;cursor:pointer;text-align:left;width:100%;color:inherit;font:inherit}
+.outcome .let{font:800 22px/1 var(--mono)}
+.outcome .ttl{font-weight:700;font-size:13.5px}
+.outcome .ds{font-size:11.5px;color:var(--muted)}
+.outcome.A .let{color:var(--a)} .outcome.B .let{color:var(--b)} .outcome.C .let{color:var(--c)} .outcome.H .let{color:var(--hold)}
+.outcome.lit.A{border-color:var(--a);box-shadow:0 0 0 2px rgba(56,189,248,.22),0 0 22px rgba(56,189,248,.12);opacity:1}
+.outcome.lit.B{border-color:var(--b);box-shadow:0 0 0 2px rgba(163,230,53,.22),0 0 22px rgba(163,230,53,.12);opacity:1}
+.outcome.lit.C{border-color:var(--c);box-shadow:0 0 0 2px rgba(251,146,60,.25),0 0 22px rgba(251,146,60,.15);opacity:1}
+.outcome.lit.H{border-color:var(--hold);opacity:1}
+.outcome.forced{outline:2px dashed var(--amber);outline-offset:3px}
+.outcome .badge{align-self:flex-start;font:700 10px var(--mono);letter-spacing:.08em;padding:2px 6px;border-radius:4px;background:var(--bad);color:#fff}
+.primary-tag{align-self:flex-start;font:700 9.5px var(--mono);letter-spacing:.1em;padding:2px 5px;border-radius:3px;border:1px solid var(--c);color:var(--c)}
+/* horizontal YES connector */
+.hconn{position:relative;display:flex;align-items:center;justify-content:center}
+.hconn::before{content:"";position:absolute;left:4px;right:10px;top:50%;height:2px;background:var(--line2);transform:translateY(-50%)}
+.hconn::after{content:"";position:absolute;right:3px;top:50%;transform:translateY(-50%);border:6px solid transparent;border-left:8px solid var(--line2);border-right:0}
+.hconn span{position:relative;z-index:1;background:var(--panel);padding:0 4px;font:700 10.5px var(--mono);color:var(--dim);letter-spacing:.08em}
+.hconn.lit::before{background:var(--ok);box-shadow:0 0 8px rgba(34,197,94,.6)}
+.hconn.lit::after{border-left-color:var(--ok)}
+.hconn.lit span{color:#86efac}
+/* vertical NO connector */
+.vconn{position:relative;height:44px;display:flex;align-items:center;padding-left:calc(50% + 10px)}
+.vconn::before{content:"";position:absolute;left:50%;top:0;bottom:8px;width:2px;background:var(--line2);transform:translateX(-50%)}
+.vconn::after{content:"";position:absolute;left:50%;bottom:1px;transform:translateX(-50%);border:6px solid transparent;border-top:8px solid var(--line2);border-bottom:0}
+.vconn span{font:700 10.5px var(--mono);color:var(--dim);letter-spacing:.08em}
+.vconn.lit::before{background:var(--bad);box-shadow:0 0 8px rgba(244,63,94,.55)}
+.vconn.lit::after{border-top-color:var(--bad)}
+.vconn.lit span{color:#fda4af}
+.vconn.lit.denied::before{background:var(--amber);box-shadow:0 0 8px rgba(245,165,36,.55)}
+.vconn.lit.denied::after{border-top-color:var(--amber)}
+.vconn.lit.denied span{color:var(--amber)}
+.flow .c1{grid-column:1} .flow .c2{grid-column:2} .flow .c3{grid-column:3}
+.flow-foot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px}
+.override-banner{display:none;margin-top:12px;padding:9px 11px;border:1px dashed var(--amber);border-radius:var(--r);font-size:13px;color:#fde68a;background:rgba(245,165,36,.06)}
+.override-banner.show{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+@media (max-width:640px){
+  .flow{grid-template-columns:minmax(0,1fr) 34px 84px}
+  .hconn span{display:none}
+  .outcome{padding:8px;align-items:center;text-align:center}
+  .outcome .ds{display:none}
+  .outcome .ttl{font-size:11px;line-height:1.2}
+  .primary-tag{align-self:center}
+  .outcome .badge{align-self:center}
+}
+
+/* =========================================================
+   6. TRACK CARDS
+   ========================================================= */
+.tracks{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (max-width:760px){.tracks{grid-template-columns:1fr}}
+.track{border:1px solid var(--line2);border-radius:var(--r2);background:var(--bg2);overflow:hidden;transition:opacity .2s,border-color .2s}
+.track .th{display:flex;align-items:center;gap:12px;padding:12px 14px;cursor:pointer;width:100%;background:transparent;border:0;text-align:left;color:inherit;font:inherit}
+.track .th .let{font:800 26px/1 var(--mono);width:34px;flex:none}
+.track .th .tt{flex:1;min-width:0}
+.track .th .tt b{display:block;font-size:14.5px}
+.track .th .tt small{display:block;color:var(--muted);font-size:12px}
+.track .th .prog{font:12px var(--mono);color:var(--muted);text-align:right}
+.track .th .state{font:700 10px var(--mono);letter-spacing:.1em;padding:3px 6px;border-radius:4px;background:var(--panel3);color:var(--muted)}
+.track .tb{display:none;padding:14px;border-top:1px solid var(--line)}
+.track.A .let{color:var(--a)} .track.B .let{color:var(--b)} .track.C .let{color:var(--c)}
+.track.inactive{opacity:.5}
+.track.inactive:hover{opacity:.85}
+.track.active{grid-column:1/-1;order:10;opacity:1}
+.track.active .tb{display:block}
+.track.active.A{border-color:var(--a);box-shadow:inset 3px 0 0 var(--a)}
+.track.active.B{border-color:var(--b);box-shadow:inset 3px 0 0 var(--b)}
+.track.active.C{border-color:var(--c);box-shadow:inset 3px 0 0 var(--c)}
+.track.active .th .state{color:#111}
+.track.active.A .th .state{background:var(--a)} .track.active.B .th .state{background:var(--b)} .track.active.C .th .state{background:var(--c)}
+.obj{padding:9px 11px;border-radius:var(--r);background:var(--panel2);border:1px solid var(--line);font-size:13.5px;margin-bottom:12px}
+.obj b{font:700 10.5px var(--mono);letter-spacing:.12em;color:var(--amber);margin-right:6px}
+.cols{display:grid;gap:16px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+@media (max-width:860px){.cols{grid-template-columns:1fr}}
+.pivot-bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;padding-top:12px;border-top:1px dashed var(--line2)}
+.meter{height:8px;border-radius:99px;background:var(--panel3);overflow:hidden;margin-top:6px}
+.meter i{display:block;height:100%;width:0;background:var(--ok);transition:width .25s}
+
+/* ladder */
+.ladder{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin-bottom:14px;position:relative}
+.rung{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:10px 12px;border:1px solid var(--line2);background:var(--panel2);cursor:pointer;color:inherit;font:inherit;text-align:left}
+.rung:first-child{border-radius:var(--r) 0 0 var(--r)}
+.rung:last-child{border-radius:0 var(--r) var(--r) 0}
+.rung+.rung{border-left:0}
+.rung .lv{font:800 13px var(--mono);letter-spacing:.08em}
+.rung .nm{font-size:12.5px;color:var(--muted);line-height:1.2}
+.rung .dots{font:11px var(--mono);color:var(--dim)}
+.rung.sel{background:rgba(251,146,60,.13);box-shadow:inset 0 -3px 0 var(--c)}
+.rung.sel .lv{color:var(--c)}
+.rung.done .lv::after{content:" ✓";color:var(--ok)}
+@media (max-width:520px){.rung .nm{display:none}}
+.lvl{display:none}
+.lvl.sel{display:block}
+.script{position:relative;padding:12px 14px;border-radius:var(--r);border:1px solid rgba(251,146,60,.45);background:rgba(251,146,60,.07);font-size:14.5px;font-style:italic;margin-bottom:10px}
+.script .copy-row{display:flex;gap:8px;margin-top:9px;font-style:normal}
+pre.out{white-space:pre-wrap;word-break:break-word;font:12.5px/1.5 var(--mono);background:var(--bg);border:1px solid var(--line2);border-radius:var(--r);padding:12px;max-height:420px;overflow:auto;margin:10px 0 0}
+
+/* =========================================================
+   7. CALL LOG TABLE
+   ========================================================= */
+.tbl-wrap{overflow-x:auto}
+table.log{width:100%;border-collapse:collapse;min-width:980px}
+table.log th{font:700 10.5px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);text-align:left;padding:8px 6px;border-bottom:1px solid var(--line2);white-space:nowrap}
+table.log td{padding:6px;border-bottom:1px solid var(--line);vertical-align:top}
+table.log td input,table.log td select,table.log td textarea{min-height:34px;font-size:13.5px;padding:5px 8px}
+table.log td textarea{min-height:34px;height:34px}
+table.log td.lvl-c select{width:70px;font-family:var(--mono);font-weight:700}
+table.log .dt{display:flex;gap:4px}
+table.log .dt input{min-width:180px;font-family:var(--mono)}
+table.log tr.L1 td:first-child{box-shadow:inset 3px 0 0 var(--a)}
+table.log tr.L2 td:first-child{box-shadow:inset 3px 0 0 var(--warn)}
+table.log tr.L3 td:first-child{box-shadow:inset 3px 0 0 var(--c)}
+.empty{padding:22px;text-align:center;color:var(--muted);border:1px dashed var(--line2);border-radius:var(--r);font-size:14px}
+@media (max-width:760px){
+  table.log{min-width:0}
+  table.log thead{display:none}
+  table.log,table.log tbody,table.log tr,table.log td{display:block;width:100%}
+  table.log tr{border:1px solid var(--line2);border-radius:var(--r);margin-bottom:10px;padding:6px;background:var(--bg2)}
+  table.log td{border:0;display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px;align-items:center;padding:4px 4px}
+  table.log td::before{content:attr(data-label);font:700 10px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  table.log tr td:first-child{box-shadow:none!important}
+  table.log tr.L1{border-left:3px solid var(--a)} table.log tr.L2{border-left:3px solid var(--warn)} table.log tr.L3{border-left:3px solid var(--c)}
+  table.log .dt input{min-width:0}
+}
+
+/* =========================================================
+   8. MODAL / TOAST / SHEET VIEW
+   ========================================================= */
+.modal{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.65);padding:16px}
+.modal.show{display:flex}
+.modal .box{width:min(720px,100%);max-height:90vh;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line2);border-radius:var(--r2)}
+.modal .box header{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.modal .box header b{flex:1}
+.modal textarea{flex:1;min-height:300px;margin:12px;width:auto;font:12.5px/1.5 var(--mono)}
+.toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);opacity:0;z-index:60;
+  background:#f8fafc;color:#0f172a;padding:9px 16px;border-radius:999px;font-weight:700;font-size:13.5px;transition:.2s;pointer-events:none;max-width:90vw;text-align:center}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.warnbar{display:none;padding:8px 20px;background:#3b1219;color:#fecdd3;font-size:13px;border-bottom:1px solid #5b2532}
+.warnbar.show{display:block}
+
+#printSheet{display:none}
+body.sheet-mode{background:#4b5563}
+body.sheet-mode > *:not(#printSheet):not(.toast){display:none!important}
+body.sheet-mode #printSheet{display:block;background:#fff;color:#111;max-width:850px;margin:16px auto;padding:28px 30px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.sheet-close{position:fixed;right:12px;top:12px;z-index:5}
+#printSheet{font:11.5px/1.38 var(--sans);color:#111}
+#printSheet h1{font-size:17px;margin:0}
+#printSheet .ps-top{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #111;padding-bottom:6px;margin-bottom:8px;gap:12px}
+#printSheet .ps-purpose{font-size:9.5px;color:#444;font-style:italic;margin:0 0 8px}
+#printSheet h3{font:700 10px var(--mono);letter-spacing:.12em;text-transform:uppercase;margin:10px 0 4px;border-bottom:1px solid #999;padding-bottom:2px}
+#printSheet table{width:100%;border-collapse:collapse}
+#printSheet td,#printSheet th{border:1px solid #bbb;padding:3px 5px;text-align:left;vertical-align:top;font-size:10.5px}
+#printSheet th{background:#eee;font:700 9px var(--mono);text-transform:uppercase;letter-spacing:.06em}
+#printSheet .ps-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:0;border:1px solid #bbb}
+#printSheet .ps-grid div{padding:3px 6px;border-right:1px solid #ddd;border-bottom:1px solid #ddd}
+#printSheet .ps-grid span{display:block;font:700 8.5px var(--mono);text-transform:uppercase;color:#555;letter-spacing:.06em}
+#printSheet .m{font-family:var(--mono)}
+#printSheet .ps-path{font:11px var(--mono)}
+#printSheet .ps-two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+#printSheet ul{margin:2px 0;padding-left:2px;list-style:none}
+#printSheet li{margin:1px 0}
+#printSheet .ps-foot{margin-top:10px;font-size:9px;color:#666;border-top:1px solid #bbb;padding-top:4px}
+
+/* =========================================================
+   9. PRINT
+   ========================================================= */
+@media print{
+  @page{size:letter portrait;margin:0.45in}
+  html,body{background:#fff!important;color:#000!important;background-image:none!important}
+  body > *:not(#printSheet){display:none!important}
+  #printSheet{display:block!important;max-width:none!important;margin:0!important;padding:0!important;box-shadow:none!important;background:#fff!important}
+  .sheet-close{display:none!important}
+  #printSheet *{color:#000!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #printSheet th{background:#eee!important}
+  #printSheet tr,#printSheet .ps-grid{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+
+<!-- =========================================================
+     HEADER
+     ========================================================= -->
+<header class="hdr">
+  <div class="hdr-top">
+    <span class="tag">LQ-HUB</span>
+    <h1>Liquidation Hub</h1>
+    <span class="sub">Asset Recovery · Ops Console</span>
+  </div>
+  <blockquote class="purpose">
+    <span class="purpose-label">// CHANNEL PURPOSE</span>
+    "The sole goal of this channel is to extract maximum value by liquidating assets via direct-source channels, standard return calls, or—most importantly—highly planned, multi-step engagement strategies targeting customer return lines, customer relations, and complaint departments."
+  </blockquote>
+</header>
+
+<div class="warnbar" id="warnbar">Local storage is unavailable in this browser context — changes will be lost when you close the page. Use Export JSON to keep a copy.</div>
+
+<nav class="toolbar" aria-label="Item manager">
+  <div class="grp">
+    <select id="itemSelect" aria-label="Active item case"></select>
+    <button class="btn" data-action="new-item" title="Create a new item case">＋ New</button>
+    <button class="btn danger" data-action="delete-item" title="Delete the active item case">Delete</button>
+  </div>
+  <span class="sep"></span>
+  <div class="grp">
+    <button class="btn" data-action="export">Export JSON</button>
+    <button class="btn" data-action="import">Import JSON</button>
+    <input type="file" id="importFile" accept="application/json,.json" hidden>
+  </div>
+  <span class="sep"></span>
+  <div class="grp">
+    <button class="btn primary" data-action="copy-md">Copy Summary (MD)</button>
+    <button class="btn" data-action="sheet">Sheet View</button>
+    <button class="btn" data-action="print">Print / PDF</button>
+  </div>
+</nav>
+
+<div class="statusbar" id="statusbar"></div>
+
+<main>
+
+<!-- =========================================================
+     SECTION 1 — INTAKE
+     ========================================================= -->
+<section class="panel" id="s1">
+  <div class="panel-h"><span class="num">01</span><h2>Item Intake &amp; Quick Triage</h2></div>
+  <div class="panel-b grid g2">
+    <label class="f span2">Item / Asset Name
+      <input type="text" data-bind="intake.name" placeholder="e.g. 18V Brushless Hammer Drill Kit">
+    </label>
+    <label class="f">Model #
+      <input type="text" class="mono" data-bind="intake.model" placeholder="MODEL-0000" autocapitalize="characters">
+    </label>
+    <label class="f">Serial #
+      <input type="text" class="mono" data-bind="intake.serial" placeholder="SN-00000000" autocapitalize="characters">
+    </label>
+    <label class="f">Condition
+      <select data-bind="intake.condition">
+        <option value="">— select —</option>
+        <option>New Sealed</option><option>Open Box</option><option>Used</option><option>Defective/Parts</option>
+      </select>
+    </label>
+    <label class="f">Vendor / Source
+      <input type="text" data-bind="intake.vendor" placeholder="Retailer, marketplace, manufacturer">
+    </label>
+    <label class="f">Purchase Date
+      <input type="date" data-bind="intake.purchaseDate">
+    </label>
+    <label class="f">Payment Method
+      <input type="text" data-bind="intake.payment" placeholder="Visa ••1234, store card, cash…">
+    </label>
+    <label class="f span2">Receipt Status
+      <div class="seg" role="radiogroup" aria-label="Receipt status">
+        <label><input type="radio" name="receipt" value="Have Receipt" data-bind="intake.receipt"><span>Have Receipt</span></label>
+        <label><input type="radio" name="receipt" value="Digital/Lookup Only" data-bind="intake.receipt"><span>Digital / Lookup Only</span></label>
+        <label><input type="radio" name="receipt" value="Missing" data-bind="intake.receipt"><span>Missing</span></label>
+      </div>
+    </label>
+    <label class="f">Target Recovery ($)
+      <div class="money"><input type="number" inputmode="decimal" step="0.01" min="0" data-bind="intake.target" placeholder="0.00"></div>
+    </label>
+    <label class="f">Floor Price ($)
+      <div class="money"><input type="number" inputmode="decimal" step="0.01" min="0" data-bind="intake.floor" placeholder="0.00"></div>
+    </label>
+    <div class="span2">
+      <div class="sub-h">Known Obstacles</div>
+      <div class="chips" id="obstacleChips"></div>
+      <input type="text" style="margin-top:9px" data-bind="intake.obstaclesCustom" placeholder="Other obstacle (custom note)…">
+    </div>
+    <div class="span2 spread" id="triageSpread"></div>
+  </div>
+</section>
+
+<!-- =========================================================
+     SECTION 2 — DECISION FLOW
+     ========================================================= -->
+<section class="panel" id="s2">
+  <div class="panel-h"><span class="num">02</span><h2>IF / THEN Decision Flow</h2><span class="sp"></span>
+    <button class="btn sm" data-action="suggest-flow" title="Pre-answer the flow from intake data">Suggest from Intake</button>
+    <button class="btn sm ghost" data-action="reset-flow">Reset</button>
+  </div>
+  <div class="panel-b">
+    <div class="flow" id="flow">
+      <!-- Step 1 -->
+      <div class="fnode c1" id="fq1">
+        <div class="q-step">STEP 01 · DIRECT VALUE</div>
+        <div class="q">Does a direct resale / buyback buyer pay ≥ your Target Floor?</div>
+        <div class="yn"><button class="yes" data-flow="q1" data-val="yes">YES</button><button class="no" data-flow="q1" data-val="no">NO</button></div>
+        <div class="hint" id="h1"></div>
+      </div>
+      <div class="hconn c2" id="cy1"><span>YES</span></div>
+      <button class="fnode outcome A c3" id="oA" data-action="pick-track" data-track="A">
+        <span class="let">A</span><span class="ttl">Direct-to-Source</span><span class="ds">Resale / buyback at or above floor</span>
+      </button>
+      <div class="vconn c1" id="cn1"><span>NO</span></div><div class="c2"></div><div class="c3"></div>
+
+      <!-- Step 2 -->
+      <div class="fnode c1" id="fq2">
+        <div class="q-step">STEP 02 · STANDARD RETURN</div>
+        <div class="q">Is the item within the standard return window with proof of purchase?</div>
+        <div class="yn"><button class="yes" data-flow="q2" data-val="yes">YES</button><button class="no" data-flow="q2" data-val="no">NO</button></div>
+        <div class="hint" id="h2"></div>
+      </div>
+      <div class="hconn c2" id="cy2"><span>YES</span></div>
+      <button class="fnode outcome B c3" id="oB" data-action="pick-track" data-track="B">
+        <span class="let">B</span><span class="ttl">Standard Return</span><span class="ds">One clean call / counter return</span>
+        <span class="badge" id="oBdenied" hidden>DENIED</span>
+      </button>
+      <div class="vconn c1" id="cn2"><span>NO</span></div><div class="c2"></div><div class="c3"></div>
+
+      <!-- Step 3 -->
+      <div class="fnode c1" id="fq3">
+        <div class="q-step">STEP 03 · BLOCKER CHECK</div>
+        <div class="q">Are you blocked by a policy, expired window, missing receipt, fee, or denied return?</div>
+        <div class="yn"><button class="yes" data-flow="q3" data-val="yes">YES</button><button class="no" data-flow="q3" data-val="no">NO</button></div>
+        <div class="hint" id="h3"></div>
+      </div>
+      <div class="hconn c2" id="cy3"><span>YES</span></div>
+      <button class="fnode outcome C c3" id="oC" data-action="pick-track" data-track="C">
+        <span class="primary-tag">PRIMARY FOCUS</span>
+        <span class="let">C</span><span class="ttl">Multi-Step Escalation</span><span class="ds">L1 → L2 → L3 ladder</span>
+      </button>
+      <div class="vconn c1" id="cn3"><span>NO</span></div><div class="c2"></div><div class="c3"></div>
+      <div class="fnode outcome H c1" id="oH">
+        <span class="let">H</span><span class="ttl">Hold / Reassess</span><span class="ds">No blocker and no buyer ≥ floor — re-shop offers (Step 1) or re-check the window (Step 2).</span>
+      </div>
+    </div>
+    <div class="override-banner" id="overrideBanner">
+      <span id="overrideText"></span>
+      <button class="btn sm" data-action="clear-override">Follow flow instead</button>
+    </div>
+  </div>
+</section>
+
+<!-- =========================================================
+     SECTION 3 — EXECUTION TRACKS
+     ========================================================= -->
+<section class="panel" id="s3">
+  <div class="panel-h"><span class="num">03</span><h2>Execution Tracks</h2><span class="sp"></span>
+    <span class="note">Tap a dimmed track to override and pivot.</span>
+  </div>
+  <div class="panel-b">
+    <div class="tracks" id="tracks">
+
+      <!-- TRACK A -->
+      <div class="track A" id="trackA">
+        <button class="th" data-action="pick-track" data-track="A">
+          <span class="let">A</span>
+          <span class="tt"><b>Direct-to-Source</b><small>Resale · buyback · trade-in</small></span>
+          <span class="prog" id="progA"></span>
+          <span class="state" id="stateA">STANDBY</span>
+        </button>
+        <div class="tb">
+          <div class="obj"><b>OBJECTIVE</b>Sell or buy back at or above your floor, <em>net of fees</em>.</div>
+          <div class="cols">
+            <div>
+              <div class="sub-h">Prep checklist</div>
+              <div class="list">
+                <label class="chk"><input type="checkbox" data-bind="trackA.checks.inventory"><span class="t">Inventory every included part, accessory, cable, manual</span></label>
+                <label class="chk"><input type="checkbox" data-bind="trackA.checks.missing"><span class="t">Source / price missing parts<small>Note replacement cost below</small></span></label>
+                <label class="chk"><input type="checkbox" data-bind="trackA.checks.cosmetic"><span class="t">Cosmetic prep — clean, photograph, shoot serial plate</span></label>
+                <label class="chk"><input type="checkbox" data-bind="trackA.checks.fees"><span class="t">Calculate fees — platform %, shipping, payment processing</span></label>
+                <label class="chk"><input type="checkbox" data-bind="trackA.checks.offers"><span class="t">Collect ≥ 3 offers / quotes</span></label>
+                <label class="chk"><input type="checkbox" data-bind="trackA.checks.payment"><span class="t">Verify buyer payment clears before handoff</span></label>
+              </div>
+            </div>
+            <div class="grid" style="align-content:start">
+              <label class="f">Buyer / Channel
+                <input type="text" data-bind="trackA.channel" placeholder="Buyback program, marketplace, local buyer…">
+              </label>
+              <div class="grid g3">
+                <label class="f">Best Offer ($)
+                  <div class="money"><input type="number" inputmode="decimal" step="0.01" min="0" data-bind="trackA.bestOffer" placeholder="0.00"></div>
+                </label>
+                <label class="f">Fees ($)
+                  <div class="money"><input type="number" inputmode="decimal" step="0.01" min="0" data-bind="trackA.fees" placeholder="0.00"></div>
+                </label>
+                <label class="f">Parts Cost ($)
+                  <div class="money"><input type="number" inputmode="decimal" step="0.01" min="0" data-bind="trackA.partsCost" placeholder="0.00"></div>
+                </label>
+              </div>
+              <div class="spread" id="netA"></div>
+              <label class="f">Notes
+                <textarea data-bind="trackA.notes" placeholder="Offers received, who flaked, counter-offers…"></textarea>
+              </label>
+            </div>
+          </div>
+          <div class="pivot-bar">
+            <button class="btn pivot" id="pivotAB" data-action="pivot" data-from="A" data-to="B">Offers below floor → Pivot to Track B</button>
+            <button class="btn pivot" id="pivotAC" data-action="pivot" data-from="A" data-to="C">Pivot to Track C</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TRACK B -->
+      <div class="track B" id="trackB">
+        <button class="th" data-action="pick-track" data-track="B">
+          <span class="let">B</span>
+          <span class="tt"><b>Standard Return</b><small>Pre-call readiness · one clean attempt</small></span>
+          <span class="prog" id="progB"></span>
+          <span class="state" id="stateB">STANDBY</span>
+        </button>
+        <div class="tb">
+          <div class="obj"><b>OBJECTIVE</b>One call or counter visit with everything on hand — no reason for them to say "call back".</div>
+          <div class="cols">
+            <div>
+              <div class="sub-h">Pre-call readiness</div>
+              <div class="list">
+                <div class="chk-row" data-row="orderNo">
+                  <input type="checkbox" data-bind="trackB.checks.orderNo" aria-label="Order number ready"><span class="lbl">Order # ready</span>
+                  <input type="text" class="mono full" data-bind="trackB.orderNo" placeholder="Order / transaction #">
+                </div>
+                <div class="chk-row" data-row="serial">
+                  <input type="checkbox" data-bind="trackB.checks.serial" aria-label="Serial number verified"><span class="lbl">Serial # matches unit</span>
+                  <span class="full kv">Intake serial: <b class="mono" data-show="intake.serial">—</b></span>
+                </div>
+                <div class="chk-row" data-row="card">
+                  <input type="checkbox" data-bind="trackB.checks.card" aria-label="Original card on hand"><span class="lbl">Original payment card on hand</span>
+                  <span class="full kv">Paid with: <b data-show="intake.payment">—</b></span>
+                </div>
+                <div class="chk-row" data-row="reason">
+                  <input type="checkbox" data-bind="trackB.checks.reason" aria-label="Return reason ready"><span class="lbl">Return reason — one sentence</span>
+                  <input type="text" class="full" data-bind="trackB.reason" placeholder="Plain, factual reason for the return">
+                </div>
+                <label class="chk"><input type="checkbox" data-bind="trackB.checks.parts"><span class="t">All parts, accessories &amp; packaging gathered</span></label>
+              </div>
+            </div>
+            <div class="grid" style="align-content:start">
+              <div class="grid g2">
+                <label class="f">Return Window (days)
+                  <input type="number" inputmode="numeric" min="0" step="1" class="mono" data-bind="trackB.windowDays" placeholder="30">
+                </label>
+                <label class="f">Window Ends
+                  <div class="spread" id="windowB" style="min-height:38px;padding:7px 10px"></div>
+                </label>
+              </div>
+              <div class="sub-h" style="margin-top:6px">If denied or a fee is quoted</div>
+              <div class="grid g2">
+                <label class="f">Rep Name / ID
+                  <input type="text" data-bind="trackB.denial.rep" placeholder="Name, badge / agent ID">
+                </label>
+                <label class="f">Ticket / Ref #
+                  <input type="text" class="mono" data-bind="trackB.denial.ticket" placeholder="REF-">
+                </label>
+                <label class="f">Exact Denial Reason
+                  <input type="text" data-bind="trackB.denial.reason" placeholder="Policy they cited, word for word">
+                </label>
+                <label class="f">Fee Quoted ($)
+                  <div class="money"><input type="number" inputmode="decimal" step="0.01" min="0" data-bind="trackB.denial.fee" placeholder="0.00"></div>
+                </label>
+              </div>
+            </div>
+          </div>
+          <div class="pivot-bar">
+            <button class="btn pivot alert" data-action="pivot" data-from="B" data-to="C">Denied / Fee Quoted → Pivot to Track C</button>
+            <span class="note" style="align-self:center">Logs the denial as an L1 call and opens Level 1.</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- TRACK C -->
+      <div class="track C" id="trackC">
+        <button class="th" data-action="pick-track" data-track="C">
+          <span class="let">C</span>
+          <span class="tt"><b>Multi-Step Escalation Plan</b><small>Primary focus · 3-level ladder</small></span>
+          <span class="prog" id="progC"></span>
+          <span class="state" id="stateC">STANDBY</span>
+        </button>
+        <div class="tb">
+          <div class="ladder" role="tablist">
+            <button class="rung" role="tab" data-action="level" data-level="1"><span class="lv">L1</span><span class="nm">Standard Returns Line</span><span class="dots" id="dots1"></span></button>
+            <button class="rung" role="tab" data-action="level" data-level="2"><span class="lv">L2</span><span class="nm">Customer Relations / Tier-2</span><span class="dots" id="dots2"></span></button>
+            <button class="rung" role="tab" data-action="level" data-level="3"><span class="lv">L3</span><span class="nm">Formal Complaint / Executive</span><span class="dots" id="dots3"></span></button>
+          </div>
+
+          <!-- LEVEL 1 -->
+          <div class="lvl" id="lvl1">
+            <div class="obj"><b>OBJECTIVE</b>Get a clear decision, the exact policy cited, and a name + reference number. Ask for whoever holds exception authority.</div>
+            <div class="cols">
+              <div>
+                <div class="sub-h">Key script</div>
+                <div class="script"><span id="scriptL1">"Who has the authority to make a one-time exception or review this for customer retention?"</span>
+                  <div class="copy-row"><button class="btn sm" data-action="copy-el" data-target="scriptL1">Copy script</button></div>
+                </div>
+                <label class="f">Call notes
+                  <textarea data-bind="trackC.l1.notes" placeholder="What was said, offers made, hold times…"></textarea>
+                </label>
+              </div>
+              <div>
+                <div class="sub-h">Log before you hang up</div>
+                <div class="list">
+                  <div class="chk-row" data-row="l1rep">
+                    <input type="checkbox" data-bind="trackC.l1.checks.rep" aria-label="Rep name logged"><span class="lbl">Rep name / ID logged</span>
+                    <input type="text" class="full" data-bind="trackC.l1.rep" placeholder="Name, agent ID, location">
+                  </div>
+                  <div class="chk-row" data-row="l1reason">
+                    <input type="checkbox" data-bind="trackC.l1.checks.reason" aria-label="Exact denial reason logged"><span class="lbl">Exact denial reason logged</span>
+                    <input type="text" class="full" data-bind="trackC.l1.reason" placeholder="Policy / reason, word for word">
+                  </div>
+                  <div class="chk-row" data-row="l1ticket">
+                    <input type="checkbox" data-bind="trackC.l1.checks.ticket" aria-label="Ticket number logged"><span class="lbl">Ticket / Ref # logged</span>
+                    <input type="text" class="full mono" data-bind="trackC.l1.ticket" placeholder="REF-">
+                  </div>
+                  <label class="f">Dept / Phone #
+                    <input type="tel" class="mono" data-bind="trackC.l1.dept" placeholder="Returns · 1-800-…">
+                  </label>
+                </div>
+              </div>
+            </div>
+            <div class="pivot-bar">
+              <button class="btn" data-action="log-level" data-level="1">＋ Log L1 call to table</button>
+              <button class="btn primary" data-action="level" data-level="2">Escalate → Level 2</button>
+            </div>
+          </div>
+
+          <!-- LEVEL 2 -->
+          <div class="lvl" id="lvl2">
+            <div class="obj"><b>OBJECTIVE</b>Move the conversation from "policy" to "customer outcome": value, the documented issue, your history — then ask for one specific resolution.</div>
+            <div class="cols">
+              <div>
+                <div class="sub-h">Reframe checklist</div>
+                <div class="list">
+                  <div class="chk-row" data-row="l2value">
+                    <input type="checkbox" data-bind="trackC.l2.reframe.value" aria-label="Value point ready"><span class="lbl">Value — what this purchase / account is worth</span>
+                    <input type="text" class="full" data-bind="trackC.l2.points.value" placeholder="Price paid, total spend, repeat purchases">
+                  </div>
+                  <div class="chk-row" data-row="l2defect">
+                    <input type="checkbox" data-bind="trackC.l2.reframe.defect" aria-label="Defect point ready"><span class="lbl">Defect / performance — documented, factual</span>
+                    <input type="text" class="full" data-bind="trackC.l2.points.defect" placeholder="Symptom, when it started, photos / video on hand">
+                  </div>
+                  <div class="chk-row" data-row="l2loyalty">
+                    <input type="checkbox" data-bind="trackC.l2.reframe.loyalty" aria-label="Loyalty point ready"><span class="lbl">Loyalty — customer history</span>
+                    <input type="text" class="full" data-bind="trackC.l2.points.loyalty" placeholder="Years as customer, membership, account tier">
+                  </div>
+                </div>
+                <div class="sub-h" style="margin-top:14px">Requested outcome</div>
+                <div class="seg" role="radiogroup" aria-label="Requested outcome">
+                  <label><input type="radio" name="l2outcome" value="Full Refund" data-bind="trackC.l2.outcome"><span>Full Refund</span></label>
+                  <label><input type="radio" name="l2outcome" value="Fee Waiver" data-bind="trackC.l2.outcome"><span>Fee Waiver</span></label>
+                  <label><input type="radio" name="l2outcome" value="Prepaid Return" data-bind="trackC.l2.outcome"><span>Prepaid Return</span></label>
+                  <label><input type="radio" name="l2outcome" value="Store Credit" data-bind="trackC.l2.outcome"><span>Store Credit</span></label>
+                </div>
+                <div class="pivot-bar" style="border:0;padding-top:4px">
+                  <button class="btn sm" data-action="copy-points">Copy L2 talking points</button>
+                </div>
+              </div>
+              <div>
+                <div class="sub-h">Supervisor escalation prompt</div>
+                <div class="script"><span id="scriptL2">"I understand this is outside what you can approve. I'd like a supervisor or customer relations to review it — can you transfer me, or open an escalation ticket and give me the reference number?"</span>
+                  <div class="copy-row"><button class="btn sm" data-action="copy-el" data-target="scriptL2">Copy prompt</button></div>
+                </div>
+                <div class="list">
+                  <label class="chk"><input type="checkbox" data-bind="trackC.l2.supervisor"><span class="t">Supervisor / Tier-2 requested</span></label>
+                  <div class="grid g2">
+                    <label class="f">Rep / Supervisor
+                      <input type="text" data-bind="trackC.l2.rep" placeholder="Name, ID">
+                    </label>
+                    <label class="f">Ticket / Ref #
+                      <input type="text" class="mono" data-bind="trackC.l2.ticket" placeholder="REF-">
+                    </label>
+                  </div>
+                  <label class="f">Dept / Phone #
+                    <input type="tel" class="mono" data-bind="trackC.l2.dept" placeholder="Customer relations · …">
+                  </label>
+                  <label class="f">Result / notes
+                    <textarea data-bind="trackC.l2.notes" placeholder="What they offered, what they refused, callback promised…"></textarea>
+                  </label>
+                </div>
+              </div>
+            </div>
+            <div class="pivot-bar">
+              <button class="btn" data-action="log-level" data-level="2">＋ Log L2 call to table</button>
+              <button class="btn ghost" data-action="level" data-level="1">← Level 1</button>
+              <button class="btn primary" data-action="level" data-level="3">Escalate → Level 3</button>
+            </div>
+          </div>
+
+          <!-- LEVEL 3 -->
+          <div class="lvl" id="lvl3">
+            <div class="obj"><b>OBJECTIVE</b>Put it in writing. A clean, dated timeline to the corporate / executive complaints channel, with one specific resolution and a response deadline.</div>
+            <div class="cols">
+              <div class="grid" style="align-content:start">
+                <label class="f">Issue summary (2–3 factual sentences)
+                  <textarea data-bind="trackC.l3.summary" placeholder="What happened, what you were told, why it isn't resolved."></textarea>
+                </label>
+                <div class="grid g2">
+                  <label class="f">Response deadline (days)
+                    <input type="number" inputmode="numeric" min="1" step="1" class="mono" data-bind="trackC.l3.deadlineDays" placeholder="10">
+                  </label>
+                  <label class="f">Sent to (dept / email)
+                    <input type="text" data-bind="trackC.l3.sentTo" placeholder="Executive resolution team">
+                  </label>
+                </div>
+                <label class="f">Your name / contact (signature)
+                  <input type="text" data-bind="trackC.l3.signature" placeholder="Name · phone · email">
+                </label>
+                <div class="pivot-bar" style="margin-top:0">
+                  <button class="btn primary" data-action="gen-timeline">Generate written timeline</button>
+                  <button class="btn" data-action="copy-timeline">Copy</button>
+                  <button class="btn" data-action="log-level" data-level="3">＋ Log L3 contact</button>
+                </div>
+              </div>
+              <div>
+                <div class="sub-h">Backup leverage</div>
+                <div class="list">
+                  <label class="chk"><input type="checkbox" data-bind="trackC.l3.leverage.chargeback"><span class="t">Payment dispute / chargeback<small>For a genuine billing dispute (not as described, promised refund not issued). Check your card issuer's filing deadline.</small></span></label>
+                  <label class="chk"><input type="checkbox" data-bind="trackC.l3.leverage.warranty"><span class="t">Warranty swap / manufacturer claim<small>Go around the retailer to the manufacturer if it's a covered defect.</small></span></label>
+                  <label class="chk"><input type="checkbox" data-bind="trackC.l3.leverage.resale"><span class="t">Fallback resale<small>If no resolution by the deadline, liquidate via Track A and close the case.</small></span></label>
+                </div>
+                <label class="f" style="margin-top:10px">Leverage notes
+                  <textarea data-bind="trackC.l3.notes" placeholder="Dispute filed date, warranty claim #, resale listing…"></textarea>
+                </label>
+              </div>
+            </div>
+            <pre class="out" id="timelineOut" hidden></pre>
+            <div class="pivot-bar">
+              <button class="btn ghost" data-action="level" data-level="2">← Level 2</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- =========================================================
+     SECTION 4 — CALL LOG
+     ========================================================= -->
+<section class="panel" id="s4">
+  <div class="panel-h"><span class="num">04</span><h2>Call &amp; Escalation Log</h2><span class="sp"></span>
+    <button class="btn sm primary" data-action="add-call">＋ Add Call</button>
+  </div>
+  <div class="panel-b">
+    <div class="tbl-wrap">
+      <table class="log" id="logTable">
+        <thead><tr>
+          <th>Lvl</th><th>Date / Time</th><th>Dept / Phone #</th><th>Rep Name &amp; ID</th><th>Ticket / Ref #</th><th>Outcome / Blocker</th><th>Next Move</th><th></th>
+        </tr></thead>
+        <tbody id="logBody"></tbody>
+      </table>
+    </div>
+    <div class="empty" id="logEmpty">No calls logged for this item yet. Add one, or use the log buttons in Track B / Track C.</div>
+  </div>
+</section>
+
+</main>
+
+<!-- PRINT / SHEET -->
+<div id="printSheet"></div>
+
+<!-- COPY FALLBACK MODAL -->
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="box">
+    <header><b id="modalTitle">Copy text</b><button class="btn sm" data-action="modal-select">Select all</button><button class="btn sm" data-action="modal-close">Close</button></header>
+    <textarea id="modalText" readonly></textarea>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+'use strict';
+
+/* =========================================================
+   CONSTANTS
+   ========================================================= */
+var STORE_KEY = 'liquidationHub.v1';
+var OBSTACLES = ['Past Return Window','Missing Receipt','Opened/Used','Restocking Fee','Buyer Lowball/Flaking','Denied Claim'];
+var BLOCKERS  = ['Past Return Window','Missing Receipt','Restocking Fee','Denied Claim','Opened/Used'];
+var TRACK_META = {
+  A:{name:'Direct-to-Source', color:'#38bdf8'},
+  B:{name:'Standard Return', color:'#a3e635'},
+  C:{name:'Multi-Step Escalation', color:'#fb923c'},
+  H:{name:'Hold / Reassess', color:'#94a3b8'}
+};
+var CHECKS = {
+  A:['inventory','missing','cosmetic','fees','offers','payment'],
+  B:['orderNo','serial','card','reason','parts']
+};
+
+/* =========================================================
+   STATE
+   ========================================================= */
+function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+function nowIso(){ return new Date().toISOString(); }
+function localStamp(d){
+  d = d || new Date();
+  var p = function(n){ return String(n).padStart(2,'0'); };
+  return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes());
+}
+
+function blankItem(){
+  return {
+    id: uid(), createdAt: nowIso(), updatedAt: nowIso(),
+    intake:{ name:'', model:'', serial:'', condition:'', vendor:'', purchaseDate:'', payment:'', receipt:'',
+             target:'', floor:'', obstacles:[], obstaclesCustom:'' },
+    flow:{ q1:null, q2:null, q3:null, bDenied:false },
+    override:null,
+    trackA:{ checks:{}, channel:'', bestOffer:'', fees:'', partsCost:'', notes:'' },
+    trackB:{ checks:{}, orderNo:'', reason:'', windowDays:'', denial:{ rep:'', ticket:'', reason:'', fee:'' } },
+    trackC:{
+      level:1,
+      l1:{ checks:{}, rep:'', reason:'', ticket:'', dept:'', notes:'' },
+      l2:{ reframe:{}, points:{ value:'', defect:'', loyalty:'' }, outcome:'', supervisor:false, rep:'', ticket:'', dept:'', notes:'' },
+      l3:{ summary:'', deadlineDays:'10', sentTo:'', signature:'', leverage:{}, notes:'', timeline:'' }
+    },
+    calls:[]
+  };
+}
+
+// Fill in any keys missing from older/imported items.
+function hydrate(src){
+  var base = blankItem();
+  (function merge(t, s){
+    if (!s || typeof s !== 'object') return;
+    Object.keys(s).forEach(function(k){
+      var sv = s[k];
+      if (sv && typeof sv === 'object' && !Array.isArray(sv) && t[k] && typeof t[k] === 'object' && !Array.isArray(t[k])) merge(t[k], sv);
+      else t[k] = sv;
+    });
+  })(base, src);
+  if (!Array.isArray(base.intake.obstacles)) base.intake.obstacles = [];
+  if (!Array.isArray(base.calls)) base.calls = [];
+  base.calls = base.calls.map(function(c){
+    return { id:c.id||uid(), level:c.level||'L1', datetime:c.datetime||'', dept:c.dept||'', rep:c.rep||'', ticket:c.ticket||'', outcome:c.outcome||'', next:c.next||'' };
+  });
+  if (!base.id) base.id = uid();
+  return base;
+}
+
+var storageOK = true;
+var db = { activeId:null, order:[], items:{} };
+
+function load(){
+  try{
+    var raw = localStorage.getItem(STORE_KEY);
+    if (raw){
+      var parsed = JSON.parse(raw);
+      db.order = Array.isArray(parsed.order) ? parsed.order : [];
+      db.items = {};
+      db.order.forEach(function(id){ if (parsed.items && parsed.items[id]) db.items[id] = hydrate(parsed.items[id]); });
+      db.order = db.order.filter(function(id){ return db.items[id]; });
+      db.activeId = db.items[parsed.activeId] ? parsed.activeId : db.order[0];
+    }
+  }catch(e){ storageOK = false; }
+  try{ localStorage.setItem(STORE_KEY+'.probe','1'); localStorage.removeItem(STORE_KEY+'.probe'); }catch(e){ storageOK = false; }
+  if (!db.order.length){ var it = blankItem(); db.items[it.id] = it; db.order.push(it.id); db.activeId = it.id; }
+}
+
+var saveTimer = null, lastSaved = null;
+function save(){
+  if (!storageOK) return;
+  try{ localStorage.setItem(STORE_KEY, JSON.stringify(db)); dirty = false; lastSaved = new Date(); renderStatus(); }
+  catch(e){ storageOK = false; $('warnbar').classList.add('show'); toast('Save failed — storage full or blocked'); }
+}
+var dirty = false;
+function scheduleSave(){ dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(save, 250); }
+function cur(){ return db.items[db.activeId]; }
+function touch(){ cur().updatedAt = nowIso(); scheduleSave(); }
+
+/* =========================================================
+   HELPERS
+   ========================================================= */
+function $(id){ return document.getElementById(id); }
+function qsa(sel, root){ return Array.prototype.slice.call((root||document).querySelectorAll(sel)); }
+function getPath(o, path){ return path.split('.').reduce(function(a,k){ return a==null ? undefined : a[k]; }, o); }
+function setPath(o, path, v){
+  var ks = path.split('.'), t = o;
+  for (var i=0;i<ks.length-1;i++){ if (t[ks[i]]==null || typeof t[ks[i]]!=='object') t[ks[i]] = {}; t = t[ks[i]]; }
+  t[ks[ks.length-1]] = v;
+}
+function num(v){ if (v===''||v==null) return null; var n = parseFloat(v); return isNaN(n) ? null : n; }
+function money(v){ var n = num(v); return n==null ? '—' : '$' + n.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function mdCell(s){ return String(s==null?'':s).replace(/\|/g,'\\|').replace(/\r?\n/g,' ').trim() || '—'; }
+function fmtDT(s){
+  if (!s) return '—';
+  var d = new Date(s);
+  if (isNaN(d)) return s;
+  return d.toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'}) + ' ' + d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+}
+function fmtDate(s){
+  if (!s) return '—';
+  var d = new Date(s.length===10 ? s+'T00:00:00' : s);
+  return isNaN(d) ? s : d.toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'});
+}
+function itemLabel(it){ return (it.intake.name || 'Untitled item') + (it.intake.model ? ' · ' + it.intake.model : ''); }
+function addDays(dateStr, days){ var d = new Date(dateStr+'T00:00:00'); d.setDate(d.getDate()+days); return d; }
+
+var toastTimer;
+function toast(msg){
+  var t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(function(){ t.classList.remove('show'); }, 2200);
+}
+
+function showModal(title, text){
+  $('modalTitle').textContent = title; $('modalText').value = text; $('modal').classList.add('show');
+  setTimeout(function(){ $('modalText').focus(); $('modalText').select(); }, 30);
+}
+
+function copyText(text, label){
+  label = label || 'Copied';
+  function fallback(){
+    var ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly',''); ta.style.position='fixed'; ta.style.top='-1000px'; ta.style.opacity='0';
+    document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length);
+    var ok = false; try{ ok = document.execCommand('copy'); }catch(e){}
+    document.body.removeChild(ta);
+    if (ok) toast(label); else showModal('Copy manually', text);
+  }
+  if (navigator.clipboard && window.isSecureContext){
+    navigator.clipboard.writeText(text).then(function(){ toast(label); }, fallback);
+  } else fallback();
+}
+
+function download(filename, text){
+  var blob = new Blob([text], {type:'application/json'});
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a'); a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(function(){ URL.revokeObjectURL(url); }, 1500);
+}
+
+/* =========================================================
+   FLOW LOGIC
+   ========================================================= */
+// Returns { rec: 'A'|'B'|'C'|'H'|null, reach:{1,2,3}, conns:{} }
+function computeFlow(it){
+  var f = it.flow, r = { rec:null, reach:{1:true,2:false,3:false}, pending:null, lit:{} };
+  if (f.q1 === 'yes'){ r.rec='A'; r.lit.cy1=true; return r; }
+  if (f.q1 !== 'no'){ r.pending=1; return r; }
+  r.lit.cn1 = true; r.reach[2] = true;
+  if (f.q2 === 'yes' && !f.bDenied){ r.rec='B'; r.lit.cy2=true; return r; }
+  if (f.q2 === 'yes' && f.bDenied){ r.lit.cy2=true; r.lit.cn2=true; r.denied=true; }
+  else if (f.q2 === 'no'){ r.lit.cn2=true; }
+  else { r.pending=2; return r; }
+  r.reach[3] = true;
+  if (f.q3 === 'yes'){ r.rec='C'; r.lit.cy3=true; return r; }
+  if (f.q3 === 'no'){ r.rec='H'; r.lit.cn3=true; return r; }
+  r.pending=3; return r;
+}
+function activeTrack(it){
+  if (it.override) return it.override;
+  var rec = computeFlow(it).rec;
+  return (rec === 'H') ? null : rec;
+}
+
+/* =========================================================
+   RENDER — bindings, chips, item select
+   ========================================================= */
+function fillBindings(){
+  var it = cur();
+  qsa('[data-bind]').forEach(function(el){
+    var v = getPath(it, el.dataset.bind);
+    if (el.type === 'checkbox') el.checked = !!v;
+    else if (el.type === 'radio') el.checked = (v === el.value);
+    else el.value = (v==null ? '' : v);
+  });
+  var out = $('timelineOut');
+  if (it.trackC.l3.timeline){ out.textContent = it.trackC.l3.timeline; out.hidden = false; } else { out.textContent=''; out.hidden = true; }
+}
+
+function renderChips(){
+  var it = cur(), box = $('obstacleChips');
+  box.innerHTML = '';
+  OBSTACLES.forEach(function(o){
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'chip' + (it.intake.obstacles.indexOf(o) > -1 ? ' on' : '');
+    b.textContent = o; b.dataset.chip = o;
+    b.setAttribute('aria-pressed', it.intake.obstacles.indexOf(o) > -1 ? 'true' : 'false');
+    box.appendChild(b);
+  });
+}
+
+function renderSelect(){
+  var sel = $('itemSelect'); sel.innerHTML = '';
+  db.order.forEach(function(id){
+    var it = db.items[id], o = document.createElement('option');
+    o.value = id; o.textContent = itemLabel(it) + '  [' + id.slice(-4).toUpperCase() + ']';
+    if (id === db.activeId) o.selected = true;
+    sel.appendChild(o);
+  });
+}
+
+/* =========================================================
+   RENDER — derived (safe while typing: classes + text only)
+   ========================================================= */
+function renderDerived(){
+  var it = cur(), fl = computeFlow(it);
+  if (it.override && it.override === fl.rec){ it.override = null; scheduleSave(); } // flow caught up with the manual pick
+  var act = activeTrack(it);
+
+  // checked-row styling
+  qsa('.chk').forEach(function(l){ var c = l.querySelector('input[type=checkbox]'); if (c) l.classList.toggle('on', c.checked); });
+  qsa('.chk-row').forEach(function(l){ var c = l.querySelector('input[type=checkbox]'); if (c) l.classList.toggle('on', c.checked); });
+  qsa('[data-show]').forEach(function(el){ el.textContent = getPath(it, el.dataset.show) || '—'; });
+
+  // triage spread
+  var tgt = num(it.intake.target), flr = num(it.intake.floor), obs = it.intake.obstacles.length + (it.intake.obstaclesCustom.trim() ? 1 : 0);
+  var spread = 'TARGET <b>'+money(tgt)+'</b> · FLOOR <b>'+money(flr)+'</b>';
+  if (tgt!=null && flr!=null) spread += ' · BAND <b>'+money(tgt-flr)+'</b>' + (flr > tgt ? ' <span class="pill bad">FLOOR &gt; TARGET</span>' : '');
+  spread += ' · OBSTACLES <span class="pill '+(obs? 'bad':'ok')+'">'+obs+'</span>';
+  $('triageSpread').innerHTML = spread;
+
+  // ---- flowchart
+  [1,2,3].forEach(function(n){
+    var node = $('fq'+n), ans = it.flow['q'+n];
+    node.classList.toggle('off', !fl.reach[n] || (n===1 ? false : false));
+    node.classList.toggle('pending', fl.pending === n);
+    node.classList.toggle('on', fl.reach[n] && fl.pending !== n);
+    qsa('button[data-flow]', node).forEach(function(b){ b.classList.toggle('on', ans === b.dataset.val); });
+  });
+  // Steps beyond a terminal YES are unreachable
+  if (fl.rec === 'A'){ $('fq2').classList.add('off'); $('fq3').classList.add('off'); }
+  if (fl.rec === 'B'){ $('fq3').classList.add('off'); }
+  ['cy1','cy2','cy3','cn1','cn2','cn3'].forEach(function(id){ $(id).classList.toggle('lit', !!fl.lit[id]); });
+  $('cn2').classList.toggle('denied', !!fl.denied);
+  $('cn2').querySelector('span').textContent = fl.denied ? 'DENIED' : 'NO';
+  $('oBdenied').hidden = !it.flow.bDenied;
+  ['A','B','C','H'].forEach(function(t){
+    var o = $('o'+t);
+    o.classList.toggle('lit', fl.rec === t);
+    o.classList.toggle('off', fl.rec !== t && !(it.override === t));
+    o.classList.toggle('forced', it.override === t);
+  });
+
+  // flow hints
+  var best = num(it.trackA.bestOffer);
+  $('h1').innerHTML = 'FLOOR '+money(flr)+' · BEST OFFER '+money(best) +
+    (best!=null && flr!=null ? (best >= flr ? ' <span class="pill ok">≥ FLOOR</span>' : ' <span class="pill bad">BELOW</span>') : '');
+  var w = windowInfo(it);
+  $('h2').innerHTML = 'RECEIPT ' + esc(it.intake.receipt || '—') + ' · WINDOW ' + (w ? (w.left >= 0 ? '<span class="pill ok">'+w.left+'d LEFT</span>' : '<span class="pill bad">EXPIRED '+(-w.left)+'d</span>') : '—');
+  var blockers = it.intake.obstacles.filter(function(o){ return BLOCKERS.indexOf(o) > -1; });
+  $('h3').innerHTML = 'FLAGGED ' + (blockers.length ? esc(blockers.join(', ')) : 'none') + (it.flow.bDenied ? ' · <span class="pill bad">TRACK B DENIED</span>' : '');
+
+  // override banner
+  var ob = $('overrideBanner');
+  if (it.override){
+    var recName = fl.rec ? (fl.rec + ' — ' + TRACK_META[fl.rec].name) : 'no recommendation yet';
+    $('overrideText').textContent = 'Manual override: Track ' + it.override + ' (' + TRACK_META[it.override].name + '). Flow suggests: ' + recName + '.';
+    ob.classList.add('show');
+  } else ob.classList.remove('show');
+
+  // ---- tracks
+  ['A','B','C'].forEach(function(t){
+    var el = $('track'+t);
+    el.classList.toggle('active', act === t);
+    el.classList.toggle('inactive', act !== t);
+    var st = $('state'+t);
+    st.textContent = act === t ? (it.override === t ? 'ACTIVE · OVERRIDE' : 'ACTIVE') : (fl.rec === t ? 'SUGGESTED' : 'STANDBY');
+  });
+  $('progA').textContent = countChecks(it.trackA.checks, CHECKS.A) + '/' + CHECKS.A.length;
+  $('progB').textContent = countChecks(it.trackB.checks, CHECKS.B) + '/' + CHECKS.B.length;
+  $('progC').textContent = 'L' + it.trackC.level + ' · ' + it.calls.length + ' calls';
+
+  // Track A net
+  var fees = num(it.trackA.fees) || 0, parts = num(it.trackA.partsCost) || 0;
+  var netEl = $('netA');
+  if (best != null){
+    var net = best - fees - parts;
+    var pct = flr ? Math.max(0, Math.min(100, net / flr * 100)) : 0;
+    netEl.innerHTML = 'NET <b>'+money(net)+'</b> vs FLOOR <b>'+money(flr)+'</b> ' +
+      (flr!=null ? (net >= flr ? '<span class="pill ok">CLEARS FLOOR</span>' : '<span class="pill bad">SHORT '+money(flr-net)+'</span>') : '') +
+      (flr ? '<div class="meter" style="flex-basis:100%"><i style="width:'+pct+'%;background:'+(net>=flr?'var(--ok)':'var(--bad)')+'"></i></div>' : '');
+    var below = flr!=null && net < flr;
+    $('pivotAB').classList.toggle('alert', below); $('pivotAC').classList.toggle('alert', below);
+  } else {
+    netEl.innerHTML = '<span class="note">Enter the best offer to compare net recovery against your floor.</span>';
+    $('pivotAB').classList.remove('alert'); $('pivotAC').classList.remove('alert');
+  }
+
+  // Track B window
+  $('windowB').innerHTML = w ? ('<b>'+fmtDate(w.endStr)+'</b>&nbsp;' + (w.left >= 0 ? '<span class="pill ok">'+w.left+'d</span>' : '<span class="pill bad">PAST</span>')) : '<span class="note">Needs purchase date + days</span>';
+
+  // Track C ladder
+  var lv = it.trackC.level;
+  qsa('.rung').forEach(function(r){ r.classList.toggle('sel', +r.dataset.level === lv); r.setAttribute('aria-selected', +r.dataset.level === lv ? 'true':'false'); });
+  [1,2,3].forEach(function(n){ $('lvl'+n).classList.toggle('sel', n === lv); });
+  var c1 = it.trackC.l1.checks, l2 = it.trackC.l2, l3 = it.trackC.l3;
+  var done1 = !!(c1.rep && c1.reason && c1.ticket);
+  var done2 = !!(l2.outcome && l2.supervisor);
+  var done3 = !!l3.timeline;
+  qsa('.rung')[0].classList.toggle('done', done1);
+  qsa('.rung')[1].classList.toggle('done', done2);
+  qsa('.rung')[2].classList.toggle('done', done3);
+  ['L1','L2','L3'].forEach(function(L, i){
+    var n = it.calls.filter(function(c){ return c.level === L; }).length;
+    $('dots'+(i+1)).textContent = n + (n === 1 ? ' call' : ' calls');
+  });
+
+  renderStatus();
+}
+
+function countChecks(obj, keys){ return keys.filter(function(k){ return obj && obj[k]; }).length; }
+function windowInfo(it){
+  var days = num(it.trackB.windowDays);
+  if (!it.intake.purchaseDate || days == null) return null;
+  var end = addDays(it.intake.purchaseDate, days);
+  var today = new Date(); today.setHours(0,0,0,0);
+  var left = Math.round((end - today) / 86400000);
+  var p = function(n){ return String(n).padStart(2,'0'); };
+  return { end:end, endStr: end.getFullYear()+'-'+p(end.getMonth()+1)+'-'+p(end.getDate()), left:left };
+}
+
+function renderStatus(){
+  var it = cur(); if (!it) return;
+  var act = activeTrack(it), fl = computeFlow(it);
+  var trk = act ? '<span class="trk" style="background:'+TRACK_META[act].color+'">TRACK '+act+'</span> '+TRACK_META[act].name + (it.override ? ' (override)' : '')
+               : (fl.rec === 'H' ? '<b>HOLD / REASSESS</b>' : '<b>— answer the flow —</b>');
+  $('statusbar').innerHTML =
+    '<span>ACTIVE: '+trk+'</span>' +
+    '<span>SERIAL <b>'+esc(it.intake.serial || '—')+'</b></span>' +
+    '<span>FLOOR <b>'+money(it.intake.floor)+'</b> / TARGET <b>'+money(it.intake.target)+'</b></span>' +
+    '<span>CALLS <b>'+it.calls.length+'</b></span>' +
+    '<span>CASES <b>'+db.order.length+'</b></span>' +
+    '<span>'+(storageOK ? (lastSaved ? 'SAVED <b>'+lastSaved.toLocaleTimeString()+'</b>' : 'AUTOSAVE <b>ON</b>') : '<b style="color:#fda4af">NOT SAVING</b>')+'</span>';
+}
+
+/* =========================================================
+   RENDER — call log table
+   ========================================================= */
+var CALL_COLS = [
+  {k:'dept',    label:'Dept / Phone',  ph:'Returns · 1-800-…', mono:true},
+  {k:'rep',     label:'Rep Name & ID', ph:'Name · ID'},
+  {k:'ticket',  label:'Ticket / Ref',  ph:'REF-', mono:true},
+  {k:'outcome', label:'Outcome',       ph:'Result or blocker', area:true},
+  {k:'next',    label:'Next Move',     ph:'What happens next', area:true}
+];
+function renderCalls(){
+  var it = cur(), body = $('logBody');
+  body.innerHTML = '';
+  $('logEmpty').style.display = it.calls.length ? 'none' : 'block';
+  $('logTable').style.display = it.calls.length ? '' : 'none';
+  it.calls.forEach(function(c){
+    var tr = document.createElement('tr'); tr.className = c.level; tr.dataset.id = c.id;
+
+    var td = document.createElement('td'); td.className = 'lvl-c'; td.dataset.label = 'Level';
+    var sel = document.createElement('select'); sel.dataset.cell = 'level'; sel.setAttribute('aria-label','Level');
+    ['L1','L2','L3'].forEach(function(L){ var o = document.createElement('option'); o.value = o.textContent = L; if (c.level === L) o.selected = true; sel.appendChild(o); });
+    td.appendChild(sel); tr.appendChild(td);
+
+    td = document.createElement('td'); td.dataset.label = 'Date / Time';
+    var wrap = document.createElement('div'); wrap.className = 'dt';
+    var dt = document.createElement('input'); dt.type = 'datetime-local'; dt.value = c.datetime; dt.dataset.cell = 'datetime'; dt.setAttribute('aria-label','Date and time');
+    var st = document.createElement('button'); st.type='button'; st.className = 'btn sm'; st.textContent = 'Now'; st.dataset.action = 'stamp'; st.title = 'Stamp current time';
+    wrap.appendChild(dt); wrap.appendChild(st); td.appendChild(wrap); tr.appendChild(td);
+
+    CALL_COLS.forEach(function(col){
+      var td2 = document.createElement('td'); td2.dataset.label = col.label;
+      var inp = document.createElement(col.area ? 'textarea' : 'input');
+      if (!col.area) inp.type = 'text';
+      inp.value = c[col.k] || ''; inp.placeholder = col.ph; inp.dataset.cell = col.k; inp.setAttribute('aria-label', col.label);
+      if (col.mono) inp.className = 'mono';
+      td2.appendChild(inp); tr.appendChild(td2);
+    });
+
+    td = document.createElement('td'); td.dataset.label = '';
+    var del = document.createElement('button'); del.type='button'; del.className = 'btn sm danger'; del.textContent = '✕'; del.title = 'Delete row'; del.dataset.action = 'del-call';
+    del.setAttribute('aria-label','Delete call row');
+    td.appendChild(del); tr.appendChild(td);
+    body.appendChild(tr);
+  });
+}
+
+function addCall(row){
+  var it = cur();
+  var c = { id:uid(), level:'L1', datetime:localStamp(), dept:'', rep:'', ticket:'', outcome:'', next:'' };
+  Object.keys(row||{}).forEach(function(k){ c[k] = row[k]; });
+  it.calls.push(c);
+  touch(); renderCalls(); renderDerived();
+  return c;
+}
+
+function renderAll(){ renderSelect(); fillBindings(); renderChips(); renderCalls(); renderDerived(); }
+
+/* =========================================================
+   GENERATORS — timeline, markdown, print sheet
+   ========================================================= */
+function sortedCalls(it, levels){
+  return it.calls.filter(function(c){ return !levels || levels.indexOf(c.level) > -1; })
+    .slice().sort(function(a,b){ return (a.datetime||'').localeCompare(b.datetime||''); });
+}
+
+function buildTimeline(it){
+  var I = it.intake, l1 = it.trackC.l1, l2 = it.trackC.l2, l3 = it.trackC.l3;
+  var deadline = new Date(); deadline.setDate(deadline.getDate() + (parseInt(l3.deadlineDays,10) || 10));
+  var lines = [];
+  lines.push('FORMAL COMPLAINT — REQUEST FOR EXECUTIVE REVIEW');
+  lines.push('Date: ' + new Date().toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'}));
+  if (l3.sentTo) lines.push('To: ' + l3.sentTo);
+  lines.push('');
+  lines.push('RE: ' + (I.name || '[item]') + (I.model ? ' — Model ' + I.model : '') + (I.serial ? ' — Serial ' + I.serial : ''));
+  lines.push('Purchased: ' + fmtDate(I.purchaseDate) + (I.vendor ? ' from ' + I.vendor : '') + (I.payment ? ' (paid via ' + I.payment + ')' : ''));
+  if (it.trackB.orderNo) lines.push('Order #: ' + it.trackB.orderNo);
+  if (I.receipt) lines.push('Proof of purchase: ' + I.receipt);
+  lines.push('');
+  lines.push('SUMMARY');
+  var summary = l3.summary.trim() || ([
+      it.trackB.reason ? 'Reason for return: ' + it.trackB.reason + '.' : '',
+      l1.reason ? 'The request was declined, citing: "' + l1.reason + '".' : '',
+      l2.points.defect ? 'Issue: ' + l2.points.defect + '.' : ''
+    ].filter(Boolean).join(' ') || '[Add a 2–3 sentence factual summary.]');
+  lines.push(summary);
+  lines.push('');
+  lines.push('TIMELINE OF CONTACT');
+  var calls = sortedCalls(it);
+  if (!calls.length) lines.push('  (No calls logged yet — add them in the Call & Escalation Log.)');
+  calls.forEach(function(c, i){
+    var head = (i+1) + '. ' + fmtDT(c.datetime) + ' — ' + c.level + (c.dept ? ' — ' + c.dept : '');
+    lines.push(head);
+    var meta = [];
+    if (c.rep) meta.push('Rep: ' + c.rep);
+    if (c.ticket) meta.push('Ref #: ' + c.ticket);
+    if (meta.length) lines.push('   ' + meta.join(' · '));
+    if (c.outcome) lines.push('   Outcome: ' + c.outcome);
+    if (c.next) lines.push('   Next step given: ' + c.next);
+  });
+  lines.push('');
+  lines.push('RESOLUTION REQUESTED');
+  lines.push((l2.outcome || '[Select a requested outcome in Level 2]') + '.');
+  var why = [l2.points.value, l2.points.loyalty].filter(Boolean);
+  if (why.length) lines.push('Context: ' + why.join('; ') + '.');
+  lines.push('');
+  lines.push('Please respond in writing by ' + deadline.toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'}) + '. Thank you for reviewing this.');
+  lines.push('');
+  lines.push(l3.signature || '[Your name · phone · email]');
+  return lines.join('\n');
+}
+
+function flowPathText(it){
+  var f = it.flow, parts = [];
+  parts.push('Step 1 ' + (f.q1 ? f.q1.toUpperCase() : '?'));
+  if (f.q1 === 'no'){
+    parts.push('Step 2 ' + (f.q2 ? f.q2.toUpperCase() : '?') + (f.bDenied ? ' (DENIED)' : ''));
+    if (f.q2 === 'no' || (f.q2 === 'yes' && f.bDenied)) parts.push('Step 3 ' + (f.q3 ? f.q3.toUpperCase() : '?'));
+  }
+  var rec = computeFlow(it).rec;
+  return parts.join(' → ') + (rec ? ' → Path ' + rec + ' (' + TRACK_META[rec].name + ')' : '');
+}
+
+function checkList(obj, defs){ return defs.map(function(d){ return '- [' + (obj && obj[d[0]] ? 'x' : ' ') + '] ' + d[1]; }).join('\n'); }
+var A_DEFS = [['inventory','Inventory parts/accessories'],['missing','Missing parts sourced/priced'],['cosmetic','Cosmetic prep + photos'],['fees','Fees calculated'],['offers','≥3 offers collected'],['payment','Payment verified']];
+var B_DEFS = [['orderNo','Order # ready'],['serial','Serial # verified'],['card','Original card on hand'],['reason','Return reason ready'],['parts','Parts & packaging gathered']];
+
+function buildMarkdown(it){
+  var I = it.intake, act = activeTrack(it), l1 = it.trackC.l1, l2 = it.trackC.l2, l3 = it.trackC.l3;
+  var obs = I.obstacles.slice(); if (I.obstaclesCustom.trim()) obs.push(I.obstaclesCustom.trim());
+  var md = [];
+  md.push('# Liquidation Case: ' + (I.name || 'Untitled item'));
+  md.push('_Exported ' + new Date().toLocaleString() + ' · Case ID `' + it.id + '`_');
+  md.push('');
+  md.push('## 1. Intake');
+  md.push('| Field | Value |'); md.push('|---|---|');
+  [['Item', I.name],['Model #', I.model ? '`'+I.model+'`' : ''],['Serial #', I.serial ? '`'+I.serial+'`' : ''],['Condition', I.condition],['Vendor / Source', I.vendor],
+   ['Purchase Date', I.purchaseDate],['Payment Method', I.payment],['Receipt Status', I.receipt],['Target Recovery', money(I.target)],['Floor Price', money(I.floor)],
+   ['Known Obstacles', obs.join(', ')]].forEach(function(r){ md.push('| ' + r[0] + ' | ' + mdCell(r[1]) + ' |'); });
+  md.push('');
+  md.push('## 2. Decision Path');
+  md.push(flowPathText(it));
+  md.push('');
+  md.push('**Active track:** ' + (act ? 'Track ' + act + ' — ' + TRACK_META[act].name + (it.override ? ' (manual override)' : '') : 'None yet'));
+  md.push('');
+  md.push('## 3. Execution Tracks');
+  md.push('### Track A — Direct-to-Source');
+  md.push('Channel: ' + mdCell(it.trackA.channel) + ' · Best offer: ' + money(it.trackA.bestOffer) + ' · Fees: ' + money(it.trackA.fees) + ' · Parts: ' + money(it.trackA.partsCost));
+  md.push(checkList(it.trackA.checks, A_DEFS));
+  if (it.trackA.notes.trim()) md.push('> ' + it.trackA.notes.trim().replace(/\n/g,'\n> '));
+  md.push('');
+  md.push('### Track B — Standard Return');
+  var w = windowInfo(it);
+  md.push('Order #: ' + mdCell(it.trackB.orderNo) + ' · Reason: ' + mdCell(it.trackB.reason) + ' · Window ends: ' + (w ? w.endStr + ' (' + (w.left >= 0 ? w.left + ' days left' : 'expired ' + (-w.left) + ' days ago') + ')' : '—'));
+  md.push(checkList(it.trackB.checks, B_DEFS));
+  var d = it.trackB.denial;
+  if (d.reason || d.fee || d.rep || d.ticket) md.push('**Denial:** ' + [d.reason, d.fee ? 'fee ' + money(d.fee) : '', d.rep ? 'rep ' + d.rep : '', d.ticket ? 'ref ' + d.ticket : ''].filter(Boolean).join(' · '));
+  md.push('');
+  md.push('### Track C — Multi-Step Escalation (current: L' + it.trackC.level + ')');
+  md.push('**L1 Standard Returns:** rep ' + mdCell(l1.rep) + ' · reason "' + mdCell(l1.reason) + '" · ref ' + mdCell(l1.ticket) + ' · ' + mdCell(l1.dept));
+  if (l1.notes.trim()) md.push('> ' + l1.notes.trim().replace(/\n/g,'\n> '));
+  md.push('');
+  md.push('**L2 Customer Relations:** requested outcome **' + (l2.outcome || '—') + '** · supervisor requested: ' + (l2.supervisor ? 'yes' : 'no') + ' · rep ' + mdCell(l2.rep) + ' · ref ' + mdCell(l2.ticket));
+  md.push('- Value: ' + mdCell(l2.points.value));
+  md.push('- Defect / performance: ' + mdCell(l2.points.defect));
+  md.push('- Loyalty: ' + mdCell(l2.points.loyalty));
+  if (l2.notes.trim()) md.push('> ' + l2.notes.trim().replace(/\n/g,'\n> '));
+  md.push('');
+  md.push('**L3 Formal Complaint:** sent to ' + mdCell(l3.sentTo) + ' · deadline ' + (l3.deadlineDays || '10') + ' days');
+  md.push(checkList(l3.leverage, [['chargeback','Payment dispute / chargeback'],['warranty','Warranty swap / manufacturer claim'],['resale','Fallback resale']]));
+  if (l3.notes.trim()) md.push('> ' + l3.notes.trim().replace(/\n/g,'\n> '));
+  md.push('');
+  md.push('## 4. Call & Escalation Log');
+  var calls = sortedCalls(it);
+  if (!calls.length) md.push('_No calls logged._');
+  else {
+    md.push('| Lvl | Date/Time | Dept / Phone | Rep & ID | Ticket / Ref | Outcome / Blocker | Next Move |');
+    md.push('|---|---|---|---|---|---|---|');
+    calls.forEach(function(c){ md.push('| ' + [c.level, fmtDT(c.datetime), c.dept, c.rep, c.ticket ? '`'+c.ticket+'`' : '', c.outcome, c.next].map(mdCell).join(' | ') + ' |'); });
+  }
+  if (l3.timeline){ md.push(''); md.push('## Written Timeline (L3)'); md.push('```'); md.push(l3.timeline); md.push('```'); }
+  return md.join('\n');
+}
+
+function buildSheet(it){
+  var I = it.intake, act = activeTrack(it), l1 = it.trackC.l1, l2 = it.trackC.l2, l3 = it.trackC.l3;
+  var obs = I.obstacles.slice(); if (I.obstaclesCustom.trim()) obs.push(I.obstaclesCustom.trim());
+  var w = windowInfo(it);
+  function cell(lbl, val, mono){ return '<div><span>'+esc(lbl)+'</span>'+(mono?'<b class="m">':'<b>')+esc(val || '—')+'</b></div>'; }
+  function ticks(obj, defs){ return '<ul>' + defs.map(function(d){ return '<li>'+(obj && obj[d[0]] ? '☑' : '☐')+' '+esc(d[1])+'</li>'; }).join('') + '</ul>'; }
+  var calls = sortedCalls(it);
+  var h = '';
+  h += '<div class="ps-top"><div><h1>Liquidation Case Sheet — '+esc(I.name || 'Untitled item')+'</h1>' +
+       '<div class="m">MODEL '+esc(I.model||'—')+' · SERIAL '+esc(I.serial||'—')+'</div></div>' +
+       '<div class="m" style="text-align:right">'+esc(new Date().toLocaleString())+'<br>CASE '+esc(it.id.slice(-6).toUpperCase())+'</div></div>';
+  h += '<p class="ps-purpose">Channel purpose: extract maximum value by liquidating assets via direct-source channels, standard return calls, or highly planned, multi-step engagement strategies targeting customer return lines, customer relations, and complaint departments.</p>';
+  h += '<h3>Intake</h3><div class="ps-grid">' +
+       cell('Condition', I.condition) + cell('Vendor / Source', I.vendor) + cell('Purchase Date', fmtDate(I.purchaseDate)) + cell('Payment', I.payment) +
+       cell('Receipt', I.receipt) + cell('Target', money(I.target), true) + cell('Floor', money(I.floor), true) + cell('Window Ends', w ? w.endStr + (w.left < 0 ? ' (past)' : ' ('+w.left+'d)') : '—', true) +
+       '<div style="grid-column:1/-1"><span>Known obstacles</span><b>'+esc(obs.join(', ') || 'None')+'</b></div></div>';
+  h += '<h3>Decision Path</h3><div class="ps-path">'+esc(flowPathText(it))+'<br><b>ACTIVE: '+(act ? 'TRACK '+act+' — '+TRACK_META[act].name.toUpperCase() + (it.override ? ' (OVERRIDE)' : '') : 'NONE')+'</b></div>';
+  h += '<div class="ps-two"><div><h3>Track A · Direct</h3>' +
+       '<div>Channel: '+esc(it.trackA.channel||'—')+' · Best offer <b class="m">'+money(it.trackA.bestOffer)+'</b> · Fees <span class="m">'+money(it.trackA.fees)+'</span></div>' + ticks(it.trackA.checks, A_DEFS) +
+       '<h3>Track B · Standard Return</h3><div>Order # <b class="m">'+esc(it.trackB.orderNo||'—')+'</b> · Reason: '+esc(it.trackB.reason||'—')+'</div>' + ticks(it.trackB.checks, B_DEFS) +
+       (it.trackB.denial.reason || it.trackB.denial.fee ? '<div><b>Denial:</b> '+esc(it.trackB.denial.reason||'')+(it.trackB.denial.fee ? ' · fee '+money(it.trackB.denial.fee) : '')+'</div>' : '') +
+       '</div><div><h3>Track C · Escalation (L'+it.trackC.level+')</h3>' +
+       '<div><b>L1</b> rep '+esc(l1.rep||'—')+' · ref <span class="m">'+esc(l1.ticket||'—')+'</span><br>Reason: '+esc(l1.reason||'—')+'</div>' +
+       '<div style="margin-top:4px"><b>L2</b> outcome <b>'+esc(l2.outcome||'—')+'</b> · supervisor '+(l2.supervisor?'yes':'no')+'<br>Value: '+esc(l2.points.value||'—')+'<br>Issue: '+esc(l2.points.defect||'—')+'<br>Loyalty: '+esc(l2.points.loyalty||'—')+'</div>' +
+       '<div style="margin-top:4px"><b>L3</b> sent to '+esc(l3.sentTo||'—')+' · deadline '+esc(l3.deadlineDays||'10')+' days</div>' +
+       ticks(l3.leverage, [['chargeback','Payment dispute / chargeback'],['warranty','Warranty swap'],['resale','Fallback resale']]) + '</div></div>';
+  h += '<h3>Call &amp; Escalation Log</h3>';
+  if (!calls.length) h += '<div>No calls logged.</div>';
+  else {
+    h += '<table><thead><tr><th>Lvl</th><th>Date/Time</th><th>Dept / Phone</th><th>Rep &amp; ID</th><th>Ref #</th><th>Outcome / Blocker</th><th>Next Move</th></tr></thead><tbody>';
+    calls.forEach(function(c){
+      h += '<tr><td class="m">'+esc(c.level)+'</td><td class="m">'+esc(fmtDT(c.datetime))+'</td><td>'+esc(c.dept)+'</td><td>'+esc(c.rep)+'</td><td class="m">'+esc(c.ticket)+'</td><td>'+esc(c.outcome)+'</td><td>'+esc(c.next)+'</td></tr>';
+    });
+    h += '</tbody></table>';
+  }
+  h += '<div class="ps-foot">Liquidation Hub · offline case sheet · '+esc(db.order.length)+' case(s) on this device</div>';
+  return h;
+}
+
+function prepareSheet(){
+  $('printSheet').innerHTML = buildSheet(cur()) +
+    '<button class="btn sheet-close" data-action="sheet-close" style="background:#111;color:#fff;border-color:#111">✕ Close Sheet</button>';
+}
+
+/* =========================================================
+   ACTIONS
+   ========================================================= */
+function setOverride(t){
+  var it = cur(), rec = computeFlow(it).rec;
+  it.override = (t === rec) ? null : t;
+  touch(); renderDerived();
+}
+
+function pivot(from, to){
+  var it = cur();
+  if (from === 'A'){
+    it.flow.q1 = 'no';
+    if (to === 'B'){ it.flow.q2 = 'yes'; it.flow.bDenied = false; it.override = null; }
+    if (to === 'C'){ it.override = 'C'; it.trackC.level = 1; }
+    var best = num(it.trackA.bestOffer);
+    if (best != null) addCall({ level:'L1', dept:(it.trackA.channel || 'Direct buyer'), outcome:'Best offer ' + money(best) + ' below floor ' + money(it.intake.floor), next:'Pivot to Track ' + to });
+    toast('Pivoted A → ' + to);
+  }
+  if (from === 'B' && to === 'C'){
+    var d = it.trackB.denial;
+    if (!d.reason && !d.fee){
+      if (!confirm('No denial reason or fee entered yet. Log the denial anyway?')) return;
+    }
+    if (it.flow.q1 !== 'no') it.flow.q1 = 'no';
+    it.flow.q2 = 'yes'; it.flow.bDenied = true; it.flow.q3 = 'yes'; it.override = null;
+    var outcome = [d.reason ? 'DENIED: ' + d.reason : 'DENIED', d.fee ? 'Fee quoted ' + money(d.fee) : ''].filter(Boolean).join(' · ');
+    addCall({ level:'L1', dept:(it.intake.vendor ? it.intake.vendor + ' — Returns' : 'Returns line'), rep:d.rep, ticket:d.ticket, outcome:outcome, next:'Escalate — Track C Level 1 / 2' });
+    var l1 = it.trackC.l1;
+    if (d.rep && !l1.rep){ l1.rep = d.rep; l1.checks.rep = true; }
+    if (d.reason && !l1.reason){ l1.reason = d.reason; l1.checks.reason = true; }
+    if (d.ticket && !l1.ticket){ l1.ticket = d.ticket; l1.checks.ticket = true; }
+    it.trackC.level = 1;
+    fillBindings();
+    toast('Denial logged · Track C Level 1 open');
+  }
+  touch(); renderDerived();
+  $('trackC').scrollIntoView({behavior:'smooth', block:'start'});
+  if (to !== 'C') $('track'+to).scrollIntoView({behavior:'smooth', block:'start'});
+}
+
+function suggestFlow(){
+  var it = cur(), I = it.intake, notes = [];
+  var best = num(it.trackA.bestOffer), flr = num(I.floor);
+  if (best != null && flr != null){ it.flow.q1 = best >= flr ? 'yes' : 'no'; notes.push('S1 ' + it.flow.q1.toUpperCase()); }
+  else if (!it.flow.q1 && I.obstacles.indexOf('Buyer Lowball/Flaking') > -1){ it.flow.q1 = 'no'; notes.push('S1 NO (lowball)'); }
+  var w = windowInfo(it);
+  var noProof = I.receipt === 'Missing';
+  var expired = I.obstacles.indexOf('Past Return Window') > -1 || (w && w.left < 0);
+  if (noProof || expired){ it.flow.q2 = 'no'; notes.push('S2 NO'); }
+  else if (I.receipt && (!w || w.left >= 0) && !it.flow.bDenied){ it.flow.q2 = 'yes'; notes.push('S2 YES'); }
+  var blocked = I.obstacles.some(function(o){ return BLOCKERS.indexOf(o) > -1; }) || it.flow.bDenied || noProof || expired;
+  if (blocked){ it.flow.q3 = 'yes'; notes.push('S3 YES'); }
+  touch(); renderDerived();
+  toast(notes.length ? 'Suggested: ' + notes.join(' · ') : 'Not enough intake data to suggest');
+}
+
+function logLevel(n){
+  var it = cur(), L = 'L' + n, row = { level:L };
+  if (n === 1){ var a = it.trackC.l1; row.dept = a.dept || (it.intake.vendor ? it.intake.vendor + ' — Returns' : ''); row.rep = a.rep; row.ticket = a.ticket; row.outcome = a.reason ? 'Denied: ' + a.reason : ''; row.next = 'Request supervisor / move to L2'; }
+  if (n === 2){ var b = it.trackC.l2; row.dept = b.dept || 'Customer Relations'; row.rep = b.rep; row.ticket = b.ticket; row.outcome = 'Requested: ' + (b.outcome || '—') + (b.notes ? ' — ' + b.notes.split('\n')[0] : ''); row.next = b.supervisor ? 'Await supervisor review / move to L3' : 'Request supervisor'; }
+  if (n === 3){ var c = it.trackC.l3; row.dept = c.sentTo || 'Executive / Corporate complaints'; row.outcome = 'Written complaint sent'; row.next = 'Await written response (' + (c.deadlineDays || '10') + ' days)'; }
+  addCall(row);
+  toast(L + ' call added to log');
+  $('s4').scrollIntoView({behavior:'smooth', block:'start'});
+}
+
+function importJSON(text){
+  var data;
+  try{ data = JSON.parse(text); }catch(e){ toast('Import failed — not valid JSON'); return; }
+  var list = [];
+  if (data && data.items && typeof data.items === 'object'){
+    var order = Array.isArray(data.order) ? data.order : Object.keys(data.items);
+    order.forEach(function(id){ if (data.items[id]) list.push(data.items[id]); });
+  } else if (Array.isArray(data)) list = data;
+  else if (data && data.intake) list = [data];
+  if (!list.length){ toast('No item cases found in file'); return; }
+  var added = 0, replaced = 0, lastId = null;
+  list.forEach(function(raw){
+    var it = hydrate(raw);
+    if (db.items[it.id]) replaced++; else { db.order.push(it.id); added++; }
+    db.items[it.id] = it; lastId = it.id;
+  });
+  db.activeId = lastId;
+  save(); renderAll();
+  toast('Imported ' + added + ' new, ' + replaced + ' updated');
+}
+
+/* =========================================================
+   EVENTS
+   ========================================================= */
+function onField(e){
+  var el = e.target;
+  if (el.dataset && el.dataset.bind){
+    var v;
+    if (el.type === 'checkbox') v = el.checked;
+    else if (el.type === 'radio'){ if (!el.checked) return; v = el.value; }
+    else v = el.value;
+    setPath(cur(), el.dataset.bind, v);
+    // typing into a checklist row's text field auto-ticks its box
+    var row = el.closest('.chk-row');
+    if (row && el.type !== 'checkbox'){
+      var cb = row.querySelector('input[type=checkbox][data-bind]');
+      if (cb && el.value.trim() && !cb.checked){ cb.checked = true; setPath(cur(), cb.dataset.bind, true); }
+    }
+    touch(); renderDerived();
+    if (el.dataset.bind === 'intake.name' || el.dataset.bind === 'intake.model') updateSelectLabel();
+    return;
+  }
+  if (el.dataset && el.dataset.cell){
+    var tr = el.closest('tr'); if (!tr) return;
+    var c = cur().calls.filter(function(x){ return x.id === tr.dataset.id; })[0]; if (!c) return;
+    c[el.dataset.cell] = el.value;
+    if (el.dataset.cell === 'level') tr.className = el.value;
+    touch(); renderDerived();
+  }
+}
+function updateSelectLabel(){
+  var opt = $('itemSelect').querySelector('option[value="'+db.activeId+'"]');
+  if (opt) opt.textContent = itemLabel(cur()) + '  [' + db.activeId.slice(-4).toUpperCase() + ']';
+}
+document.addEventListener('input', onField);
+document.addEventListener('change', onField);
+
+document.addEventListener('click', function(e){
+  var chip = e.target.closest('[data-chip]');
+  if (chip){
+    var arr = cur().intake.obstacles, o = chip.dataset.chip, i = arr.indexOf(o);
+    if (i > -1) arr.splice(i,1); else arr.push(o);
+    touch(); renderChips(); renderDerived();
+    return;
+  }
+  var fb = e.target.closest('[data-flow]');
+  if (fb){
+    var it = cur(), q = fb.dataset.flow, v = fb.dataset.val;
+    it.flow[q] = (it.flow[q] === v) ? null : v;
+    if (q === 'q2' && it.flow.q2 !== 'yes') it.flow.bDenied = false;
+    touch(); renderDerived();
+    return;
+  }
+  var b = e.target.closest('[data-action]');
+  if (!b) return;
+  var a = b.dataset.action, it2 = cur();
+  switch(a){
+    case 'new-item':
+      var n = blankItem(); db.items[n.id] = n; db.order.push(n.id); db.activeId = n.id;
+      save(); renderAll(); toast('New item case created');
+      setTimeout(function(){ var f = document.querySelector('[data-bind="intake.name"]'); f.focus(); f.scrollIntoView({block:'center'}); }, 50);
+      break;
+    case 'delete-item':
+      if (!confirm('Delete "' + itemLabel(it2) + '" and its full call log? This cannot be undone (export first if unsure).')) return;
+      delete db.items[it2.id]; db.order = db.order.filter(function(id){ return id !== it2.id; });
+      if (!db.order.length){ var nb = blankItem(); db.items[nb.id] = nb; db.order.push(nb.id); }
+      db.activeId = db.order[db.order.length-1];
+      save(); renderAll(); toast('Item case deleted');
+      break;
+    case 'export':
+      var stamp = localStamp().replace(/[:T]/g,'-');
+      download('liquidation-hub-' + stamp + '.json', JSON.stringify({ app:'liquidation-hub', version:1, exportedAt:nowIso(), activeId:db.activeId, order:db.order, items:db.items }, null, 2));
+      toast('Exported ' + db.order.length + ' case(s)');
+      break;
+    case 'import': $('importFile').click(); break;
+    case 'copy-md': copyText(buildMarkdown(it2), 'Summary copied (Markdown)'); break;
+    case 'print': prepareSheet(); setTimeout(function(){ window.print(); }, 60); break;
+    case 'sheet': prepareSheet(); document.body.classList.add('sheet-mode'); window.scrollTo(0,0); break;
+    case 'sheet-close': document.body.classList.remove('sheet-mode'); break;
+    case 'suggest-flow': suggestFlow(); break;
+    case 'reset-flow': it2.flow = { q1:null, q2:null, q3:null, bDenied:false }; it2.override = null; touch(); renderDerived(); toast('Flow reset'); break;
+    case 'pick-track': setOverride(b.dataset.track); if (b.closest('#flow')) $('s3').scrollIntoView({behavior:'smooth',block:'start'}); break;
+    case 'clear-override': it2.override = null; touch(); renderDerived(); break;
+    case 'pivot': pivot(b.dataset.from, b.dataset.to); break;
+    case 'level':
+      it2.trackC.level = +b.dataset.level;
+      if (activeTrack(it2) !== 'C') it2.override = 'C';
+      touch(); renderDerived();
+      if (!b.classList.contains('rung')) $('trackC').scrollIntoView({behavior:'smooth',block:'start'});
+      break;
+    case 'log-level': logLevel(+b.dataset.level); break;
+    case 'copy-el': copyText($(b.dataset.target).textContent.trim(), 'Script copied'); break;
+    case 'copy-points':
+      var l2 = it2.trackC.l2;
+      var pts = [
+        l2.points.value ? 'Value: ' + l2.points.value : '',
+        l2.points.defect ? 'Issue: ' + l2.points.defect : '',
+        l2.points.loyalty ? 'History: ' + l2.points.loyalty : '',
+        'Requesting: ' + (l2.outcome || '[choose outcome]'),
+        it2.calls.length ? 'Prior contacts: ' + sortedCalls(it2).map(function(c){ return c.level + ' ' + fmtDT(c.datetime) + (c.ticket ? ' ref ' + c.ticket : ''); }).join('; ') : ''
+      ].filter(Boolean).join('\n');
+      copyText(pts, 'Talking points copied');
+      break;
+    case 'gen-timeline':
+      it2.trackC.l3.timeline = buildTimeline(it2);
+      $('timelineOut').textContent = it2.trackC.l3.timeline; $('timelineOut').hidden = false;
+      touch(); renderDerived(); toast('Timeline generated');
+      break;
+    case 'copy-timeline':
+      if (!it2.trackC.l3.timeline){ it2.trackC.l3.timeline = buildTimeline(it2); $('timelineOut').textContent = it2.trackC.l3.timeline; $('timelineOut').hidden = false; touch(); renderDerived(); }
+      copyText(it2.trackC.l3.timeline, 'Timeline copied');
+      break;
+    case 'add-call': addCall({ level: 'L' + it2.trackC.level }); var rows = qsa('#logBody tr'); var last = rows[rows.length-1]; if (last){ last.querySelector('[data-cell="dept"]').focus(); } break;
+    case 'stamp':
+      var tr = b.closest('tr'), c = it2.calls.filter(function(x){ return x.id === tr.dataset.id; })[0];
+      c.datetime = localStamp(); tr.querySelector('[data-cell="datetime"]').value = c.datetime; touch(); toast('Time stamped');
+      break;
+    case 'del-call':
+      var tr2 = b.closest('tr');
+      if (!confirm('Delete this call row?')) return;
+      it2.calls = it2.calls.filter(function(x){ return x.id !== tr2.dataset.id; });
+      touch(); renderCalls(); renderDerived();
+      break;
+    case 'modal-close': $('modal').classList.remove('show'); break;
+    case 'modal-select': $('modalText').select(); break;
+  }
+});
+
+$('itemSelect').addEventListener('change', function(e){
+  e.stopPropagation();
+  db.activeId = e.target.value; save(); renderAll();
+});
+$('importFile').addEventListener('change', function(e){
+  var f = e.target.files && e.target.files[0]; if (!f) return;
+  var r = new FileReader();
+  r.onload = function(){ importJSON(String(r.result)); e.target.value = ''; };
+  r.readAsText(f);
+});
+$('modal').addEventListener('click', function(e){ if (e.target === $('modal')) $('modal').classList.remove('show'); });
+document.addEventListener('keydown', function(e){
+  if (e.key === 'Escape'){ $('modal').classList.remove('show'); document.body.classList.remove('sheet-mode'); }
+});
+window.addEventListener('beforeprint', prepareSheet);
+window.addEventListener('storage', function(e){ if (e.key === STORE_KEY){ load(); renderAll(); } });
+window.addEventListener('beforeunload', function(){ if (dirty){ clearTimeout(saveTimer); save(); } });
+
+/* =========================================================
+   BOOT
+   ========================================================= */
+load();
+if (!storageOK) $('warnbar').classList.add('show');
+renderAll();
+
+})();
+</script>
+</body>
+</html>
