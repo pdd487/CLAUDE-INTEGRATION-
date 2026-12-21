@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TaskPulse Timer</string>
+    <string name="widget_label">TaskPulse Timer</string>
+    <string name="widget_description">Live countdown with one-tap source launch, quick time adds and AI outsourcing.</string>
+    <string name="widget_config_title">Customize TaskPulse widget</string>
+    <string name="widget_loading">Loading…</string>
+    <string name="widget_no_timer">No timer</string>
+    <string name="widget_tap_to_create">Tap to create a timer</string>
+    <string name="cd_start_pause">Start or pause</string>
+    <string name="cd_complete">Mark done</string>
+    <string name="cd_outsource">Outsource to Claude or Gemini</string>
+    <string name="cd_open_source">Open source</string>
+    <string name="cd_toggle_notification">Toggle notification timer</string>
+    <string name="cd_toggle_bubble">Toggle floating bubble</string>
+    <string name="cd_open_link">Open requirement link</string>
+    <string name="cd_check">Toggle requirement</string>
+
+    <string name="channel_live">Live timers</string>
+    <string name="channel_live_desc">Ongoing countdown in the notification shade.</string>
+    <string name="channel_service">Timer engine</string>
+    <string name="channel_service_desc">Shown while timers run without a shade timer of their own.</string>
+    <string name="channel_alerts">Timer alerts</string>
+    <string name="channel_alerts_desc">Completion and urgency alerts.</string>
+    <string name="channel_outsource">Outsource prompts</string>
+    <string name="channel_outsource_desc">One-tap hand-offs to Claude or Gemini.</string>
+    <string name="channel_automation">Automation</string>
+    <string name="channel_automation_desc">Messages and launch shortcuts from If/Then rules.</string>
+</resources>

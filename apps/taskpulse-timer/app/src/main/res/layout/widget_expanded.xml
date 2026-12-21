@@ -1,0 +1,215 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Expanded (4x3+): full metadata, checkable checklist, source button, shade/bubble toggles, Outsource. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/widget_bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:padding="12dp">
+
+        <LinearLayout
+            android:id="@+id/source_area"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:id="@+id/source_icon"
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:layout_marginEnd="6dp"
+                android:contentDescription="@string/cd_open_source"
+                android:src="@drawable/ic_open_source" />
+
+            <TextView
+                android:id="@+id/title"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textColor="@color/widget_text"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/created"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:alpha="0.75"
+                android:singleLine="true"
+                android:textColor="@color/widget_text"
+                android:textSize="10sp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/meta"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:alpha="0.85"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:textColor="@color/widget_text"
+            android:textSize="11sp" />
+
+        <LinearLayout
+            android:id="@+id/digits_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:id="@+id/progress_ring"
+                android:layout_width="58dp"
+                android:layout_height="58dp"
+                android:layout_marginEnd="10dp"
+                android:importantForAccessibility="no"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <include layout="@layout/widget_chronos" />
+
+                <TextView
+                    android:id="@+id/status_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:alpha="0.8"
+                    android:singleLine="true"
+                    android:textColor="@color/widget_text"
+                    android:textSize="11sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/progress_bar"
+            android:layout_width="match_parent"
+            android:layout_height="5dp"
+            android:layout_marginTop="4dp"
+            android:importantForAccessibility="no"
+            android:scaleType="fitXY" />
+
+        <LinearLayout
+            android:id="@+id/checklist"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="vertical">
+
+            <LinearLayout android:id="@+id/req_row_0" android:layout_width="match_parent" android:layout_height="22dp"
+                android:gravity="center_vertical" android:orientation="horizontal">
+                <ImageView android:id="@+id/req_check_0" android:layout_width="16dp" android:layout_height="16dp"
+                    android:layout_marginEnd="6dp" android:contentDescription="@string/cd_check" android:src="@drawable/ic_checkbox_off" />
+                <TextView android:id="@+id/req_label_0" android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:ellipsize="end" android:singleLine="true"
+                    android:textColor="@color/widget_text" android:textSize="12sp" />
+                <ImageView android:id="@+id/req_open_0" android:layout_width="22dp" android:layout_height="22dp"
+                    android:padding="3dp" android:contentDescription="@string/cd_open_link" android:src="@drawable/ic_open_source" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/req_row_1" android:layout_width="match_parent" android:layout_height="22dp"
+                android:gravity="center_vertical" android:orientation="horizontal">
+                <ImageView android:id="@+id/req_check_1" android:layout_width="16dp" android:layout_height="16dp"
+                    android:layout_marginEnd="6dp" android:contentDescription="@string/cd_check" android:src="@drawable/ic_checkbox_off" />
+                <TextView android:id="@+id/req_label_1" android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:ellipsize="end" android:singleLine="true"
+                    android:textColor="@color/widget_text" android:textSize="12sp" />
+                <ImageView android:id="@+id/req_open_1" android:layout_width="22dp" android:layout_height="22dp"
+                    android:padding="3dp" android:contentDescription="@string/cd_open_link" android:src="@drawable/ic_open_source" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/req_row_2" android:layout_width="match_parent" android:layout_height="22dp"
+                android:gravity="center_vertical" android:orientation="horizontal">
+                <ImageView android:id="@+id/req_check_2" android:layout_width="16dp" android:layout_height="16dp"
+                    android:layout_marginEnd="6dp" android:contentDescription="@string/cd_check" android:src="@drawable/ic_checkbox_off" />
+                <TextView android:id="@+id/req_label_2" android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:ellipsize="end" android:singleLine="true"
+                    android:textColor="@color/widget_text" android:textSize="12sp" />
+                <ImageView android:id="@+id/req_open_2" android:layout_width="22dp" android:layout_height="22dp"
+                    android:padding="3dp" android:contentDescription="@string/cd_open_link" android:src="@drawable/ic_open_source" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/req_row_3" android:layout_width="match_parent" android:layout_height="22dp"
+                android:gravity="center_vertical" android:orientation="horizontal">
+                <ImageView android:id="@+id/req_check_3" android:layout_width="16dp" android:layout_height="16dp"
+                    android:layout_marginEnd="6dp" android:contentDescription="@string/cd_check" android:src="@drawable/ic_checkbox_off" />
+                <TextView android:id="@+id/req_label_3" android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:ellipsize="end" android:singleLine="true"
+                    android:textColor="@color/widget_text" android:textSize="12sp" />
+                <ImageView android:id="@+id/req_open_3" android:layout_width="22dp" android:layout_height="22dp"
+                    android:padding="3dp" android:contentDescription="@string/cd_open_link" android:src="@drawable/ic_open_source" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/req_row_4" android:layout_width="match_parent" android:layout_height="22dp"
+                android:gravity="center_vertical" android:orientation="horizontal">
+                <ImageView android:id="@+id/req_check_4" android:layout_width="16dp" android:layout_height="16dp"
+                    android:layout_marginEnd="6dp" android:contentDescription="@string/cd_check" android:src="@drawable/ic_checkbox_off" />
+                <TextView android:id="@+id/req_label_4" android:layout_width="0dp" android:layout_height="wrap_content"
+                    android:layout_weight="1" android:ellipsize="end" android:singleLine="true"
+                    android:textColor="@color/widget_text" android:textSize="12sp" />
+                <ImageView android:id="@+id/req_open_4" android:layout_width="22dp" android:layout_height="22dp"
+                    android:padding="3dp" android:contentDescription="@string/cd_open_link" android:src="@drawable/ic_open_source" />
+            </LinearLayout>
+            <TextView
+                android:id="@+id/checklist_more"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:alpha="0.7"
+                android:textColor="@color/widget_text"
+                android:textSize="10sp" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <LinearLayout
+            android:id="@+id/controls"
+            android:layout_width="match_parent"
+            android:layout_height="34dp"
+            android:orientation="horizontal">
+
+            <ImageView android:id="@+id/btn_toggle" style="@style/Widget.TaskPulse.Button"
+                android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+                android:layout_marginEnd="3dp" android:contentDescription="@string/cd_start_pause" android:src="@drawable/ic_play" />
+            <TextView android:id="@+id/btn_add5" style="@style/Widget.TaskPulse.TextButton"
+                android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+                android:layout_marginEnd="3dp" android:text="+5m" android:textColor="@color/widget_text" />
+            <TextView android:id="@+id/btn_add10" style="@style/Widget.TaskPulse.TextButton"
+                android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+                android:layout_marginEnd="3dp" android:text="+10m" android:textColor="@color/widget_text" />
+            <ImageView android:id="@+id/btn_complete" style="@style/Widget.TaskPulse.Button"
+                android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+                android:layout_marginEnd="3dp" android:contentDescription="@string/cd_complete" android:src="@drawable/ic_check" />
+            <ImageView android:id="@+id/btn_source" style="@style/Widget.TaskPulse.Button"
+                android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+                android:layout_marginEnd="3dp" android:contentDescription="@string/cd_open_source" android:src="@drawable/ic_open_source" />
+            <ImageView android:id="@+id/btn_notif" style="@style/Widget.TaskPulse.Button"
+                android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+                android:layout_marginEnd="3dp" android:contentDescription="@string/cd_toggle_notification" android:src="@drawable/ic_bell" />
+            <ImageView android:id="@+id/btn_bubble" style="@style/Widget.TaskPulse.Button"
+                android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+                android:layout_marginEnd="3dp" android:contentDescription="@string/cd_toggle_bubble" android:src="@drawable/ic_bubble" />
+            <ImageView android:id="@+id/btn_outsource" style="@style/Widget.TaskPulse.Button"
+                android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+                android:contentDescription="@string/cd_outsource" android:src="@drawable/ic_outsource" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

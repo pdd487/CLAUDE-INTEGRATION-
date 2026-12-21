@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_preview_bg" android:orientation="vertical" android:padding="12dp">
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="Fix coolant leak · Mazak #3" android:textColor="@color/widget_text"
+        android:textSize="13sp" android:textStyle="bold" />
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:fontFamily="sans-serif-medium" android:text="24:59" android:textColor="@color/widget_text"
+        android:textSize="34sp" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <ImageView android:layout_width="0dp" android:layout_height="34dp" android:layout_weight="1"
+            android:layout_marginEnd="4dp" android:background="@drawable/widget_button_bg" android:padding="6dp" android:src="@drawable/ic_pause" />
+        <TextView android:layout_width="0dp" android:layout_height="34dp" android:layout_weight="1"
+            android:layout_marginEnd="4dp" android:background="@drawable/widget_button_bg" android:gravity="center"
+            android:text="+5m" android:textColor="@color/widget_text" android:textStyle="bold" />
+        <ImageView android:layout_width="0dp" android:layout_height="34dp" android:layout_weight="1"
+            android:background="@drawable/widget_button_bg" android:padding="6dp" android:src="@drawable/ic_outsource" />
+    </LinearLayout>
+</LinearLayout>
